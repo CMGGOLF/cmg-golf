@@ -976,7 +976,7 @@ body.kb-open #kbMenuBtn { display: block; }
         <input type="text" id="voteTitle" maxlength="60" placeholder="예: 12월 정기모임 참석하시나요?" autocomplete="off">
         <label class="vl">투표 종류</label>
         <select id="voteType" onchange="voteTypeChanged()">
-          <option value="attend">모임 참석 의사 (참석 / 불참)</option>
+          <option value="attend">모임 참석 의사 (참석할 사람만 누르기)</option>
           <option value="general">일반 투표 (선택지 직접 입력)</option>
         </select>
         <div id="voteOptWrap" style="display:none;">
@@ -1393,7 +1393,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-29-b"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-29-c"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4044,7 +4044,7 @@ function voteCreate() {
   var type = document.getElementById("voteType").value;
   if (!title) { toast("제목을 입력하세요"); return; }
   var options, multi = false;
-  if (type === "attend") { options = ["참석", "불참"]; }
+  if (type === "attend") { options = ["참석"]; }
   else {
     options = document.getElementById("voteOptions").value.split("\n").map(function(x) { return x.trim(); }).filter(function(x) { return x; });
     var seen = {}; options = options.filter(function(x) { if (seen[x]) return false; seen[x] = 1; return true; });
@@ -4088,7 +4088,7 @@ function votePick(id, idx) {
   if (voteIsEnded(p)) { toast("종료된 투표입니다"); return; }
   var mine = voteMine(p).slice(), pos = mine.indexOf(idx), next;
   if (p.multi) { next = mine.slice(); if (pos >= 0) next.splice(pos, 1); else next.push(idx); }
-  else { if (pos >= 0) return; next = [idx]; }
+  else { if (pos >= 0) { if (p.type !== "attend") return; next = []; } else next = [idx]; } // 참석 투표는 다시 누르면 취소
   voteSubmit(id, next);
 }
 function voteCancel(id) {
@@ -4154,10 +4154,10 @@ function voteCardHtml(id, p) {
   });
   if (canNames && members.length) {
     var no = members.filter(function(m) { return !ans[m]; });
-    if (no.length) h += '<div class="vmeta" style="margin-top:8px;"><b>' + (p.type === "attend" ? '미응답 ' : '미투표 ') + no.length + '명</b> · ' + no.map(vEsc).join(", ") + '</div>';
+    if (no.length) h += '<div class="vmeta" style="margin-top:8px;"><b>' + (p.type === "attend" ? '아직 참석 의사 없음 ' : '미투표 ') + no.length + '명</b> · ' + no.map(vEsc).join(", ") + '</div>';
   }
   var act = [];
-  if (!ended && mine.length) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteCancel(\'' + id + '\')">내 투표 취소</button>');
+  if (!ended && mine.length) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteCancel(\'' + id + '\')">' + (p.type === "attend" ? '참석 취소' : '내 투표 취소') + '</button>');
   if (admin && !ended) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteClose(\'' + id + '\')">지금 종료</button>');
   if (admin) act.push('<button class="btn btn-danger btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteDelete(\'' + id + '\')">삭제</button>');
   if (act.length) h += '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' + act.join("") + '</div>';
