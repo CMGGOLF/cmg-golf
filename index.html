@@ -798,10 +798,18 @@ body {
 .fund-tbar { display:flex; justify-content:flex-end; margin-bottom:8px; }
 .fund-tbar button { font-family:inherit; font-size:12px; font-weight:700; padding:7px 12px; border-radius:20px; border:1px solid var(--border-2); background:#fff; color:var(--text-3); cursor:pointer; }
 .fund-formcard { background:#fff; border:1px solid var(--border-2); border-radius:14px; padding:14px; margin-bottom:12px; }
+
+/* ── 모바일 키보드가 열리면 제목줄·메뉴·저장막대를 접어 입력 칸이 가려지지 않게 ── */
+body.kb-open .app-header, body.kb-open .tab-nav, body.kb-open .sticky-bottom { display: none !important; }
+#kbMenuBtn { display: none; position: fixed; top: 8px; right: 8px; z-index: 1500; padding: 8px 12px; font-size: 13px; font-weight: 700;
+  color: #fff; background: #1a6b30; border: 1px solid rgba(255,255,255,0.4); border-radius: 18px; box-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+body.kb-open #kbMenuBtn { display: block; }
 </style>
 </head>
 <body>
 <div id="toast"></div>
+<button type="button" id="kbMenuBtn" onclick="kbShowMenu()">☰ 메뉴</button>
+
 <div class="app-header">
   <div class="header-content">
   <div class="header-text">
@@ -1329,7 +1337,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-01-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-29-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -3903,6 +3911,47 @@ function updateStablefordCapUI() {
     btn.className = "btn btn-sm " + (stablefordCapEnabled ? "btn-gold" : "btn-gray");
   }
 }
+
+// ── 키보드 열림 감지: 입력 칸을 누르면 상단/하단 고정 영역을 접고, 그 입력 칸을 화면 안으로 올린다 ──
+(function() {
+  var TEXT_TYPES = { text:1, number:1, tel:1, password:1, search:1, email:1, url:1, date:1, "":1 };
+  var baseVH = Math.max(window.innerHeight || 0, (window.visualViewport && window.visualViewport.height) || 0);
+  function isTextField(el) {
+    if (!el || el.disabled || el.readOnly) return false;
+    if (el.tagName === "TEXTAREA") return true;
+    return el.tagName === "INPUT" && TEXT_TYPES[(el.type || "").toLowerCase()] === 1;
+  }
+  function curVH() { return (window.visualViewport && window.visualViewport.height) || window.innerHeight; }
+  function open(el) {
+    document.body.classList.add("kb-open");
+    setTimeout(function() { try { if (document.activeElement === el) el.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} }, 250);
+  }
+  function close() { document.body.classList.remove("kb-open"); }
+  window.kbShowMenu = function() {
+    close();
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
+    window.scrollTo(0, 0);
+  };
+  document.addEventListener("focusin", function(e) { if (isTextField(e.target)) open(e.target); });
+  // 이미 포커스된 칸을 다시 눌러 키보드만 다시 올리는 경우(focusin이 다시 안 뜸)도 처리
+  document.addEventListener("click", function(e) { if (isTextField(e.target) && !document.body.classList.contains("kb-open")) open(e.target); });
+  document.addEventListener("focusout", function() {
+    setTimeout(function() { if (!isTextField(document.activeElement)) close(); }, 200);
+  });
+  // 뒤로가기 등으로 키보드만 내려간 경우(입력 칸 포커스는 남아있음) → 화면 높이가 회복되면 메뉴 복원
+  function onResize() {
+    var h = curVH();
+    if (!document.body.classList.contains("kb-open")) {
+      if (h > baseVH) baseVH = h;
+      else if (h < baseVH * 0.8 && isTextField(document.activeElement)) open(document.activeElement); // 화면이 크게 줄고 입력 칸이 선택돼 있으면 키보드가 열린 것
+      return;
+    }
+    if (h >= baseVH * 0.88) close();
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", onResize);
+  window.addEventListener("resize", onResize);
+  window.addEventListener("orientationchange", function() { setTimeout(function() { baseVH = curVH(); close(); }, 400); });
+})();
 </script>
 </body>
 </html>
