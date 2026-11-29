@@ -832,7 +832,8 @@ body.kb-open #kbMenuBtn { display: block; }
   width:100%; padding:11px 12px; font-size:16px; font-family:inherit; border:1px solid var(--border-2); border-radius:10px; background:#f8fbf8; color:var(--text); }
 .vform textarea { min-height:90px; resize:vertical; }
 .vrow { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
-.vrow .vr-label { flex:1; min-width:0; }
+.vrow { flex-wrap:wrap; }
+.vrow .vr-label { flex:1 1 100%; min-width:0; }
 .vrow textarea.vr-label { min-height:40px; height:40px; resize:none; line-height:1.4; padding:9px 10px; overflow:hidden; }
 .vrow input.vr-cap { width:84px; flex-shrink:0; text-align:center; }
 .vrow button { flex-shrink:0; width:34px; height:40px; border:none; background:none; font-size:18px; color:var(--text-3); cursor:pointer; }
@@ -997,7 +998,7 @@ body.kb-open #kbMenuBtn { display: block; }
       <div class="vcard vform" id="voteForm" style="display:none; margin-top:10px;">
         <div class="vtitle" style="margin-bottom:2px;" id="voteFormTitle">새 투표 만들기</div>
         <label class="vl">제목</label>
-        <textarea id="voteTitle" maxlength="120" rows="2" placeholder="예: 12월 정기모임 참석하시나요?&#10;(Enter를 누르면 줄이 바뀝니다)" autocomplete="off"></textarea>
+        <textarea id="voteTitle" maxlength="300" rows="2" placeholder="예: 12월 정기모임 참석하시나요?&#10;(Enter를 누르면 줄이 바뀝니다)" autocomplete="off"></textarea>
         <div id="voteOptWrap">
           <label class="vl">선택지와 선착순 정원 <span style="font-weight:400; color:var(--text-3);">(2~8개, 정원 비우면 제한 없음)</span></label>
           <div id="voteRows"></div>
@@ -1420,7 +1421,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-30-g"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-30-j"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4141,7 +4142,7 @@ function voteAddRow(label, cap, locked) {
   var box = document.getElementById("voteRows");
   if (box.children.length >= 8) { toast("선택지는 최대 8개입니다"); return; }
   var row = document.createElement("div"); row.className = "vrow";
-  row.innerHTML = '<textarea class="vr-label" rows="1" maxlength="60" placeholder="선택지 (예: 일요일 오전 11시)&#10;Enter=줄바꿈" autocomplete="off" oninput="voteGrow(this)"></textarea>' +
+  row.innerHTML = '<textarea class="vr-label" rows="1" maxlength="150" placeholder="선택지 (Enter=줄바꿈)" autocomplete="off" oninput="voteGrow(this)"></textarea>' +
     '<input type="number" class="vr-cap" inputmode="numeric" min="0" max="200" placeholder="정원">' +
     (locked ? '<button type="button" disabled style="visibility:hidden">✕</button>' : '<button type="button" title="삭제" onclick="voteRemoveRow(this)">✕</button>');
   if (label) { var _l = row.querySelector(".vr-label"); _l.value = label; }
