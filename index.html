@@ -977,13 +977,16 @@ body.kb-open #kbMenuBtn { display: block; }
         <input type="text" id="voteTitle" maxlength="60" placeholder="예: 12월 정기모임 참석하시나요?" autocomplete="off">
         <label class="vl">투표 종류</label>
         <select id="voteType" onchange="voteTypeChanged()">
-          <option value="attend">모임 참석 의사 (참석할 사람만 누르기)</option>
+          <option value="attend">모임 참석 의사 (참석 한 가지)</option>
+          <option value="attendAP">모임 참석 의사 — 오전 / 오후 나눠서</option>
           <option value="general">일반 투표 (선택지 직접 입력)</option>
         </select>
         <div id="voteOptWrap" style="display:none;">
           <label class="vl">선택지 (한 줄에 하나, 2~8개)</label>
           <textarea id="voteOptions" placeholder="예:&#10;토요일 오전&#10;일요일 오전"></textarea>
-          <label class="vchk"><input type="checkbox" id="voteMulti"> 복수 선택 가능 (여러 개 고르기)</label>
+        </div>
+        <div id="voteMultiWrap" style="display:none;">
+          <label class="vchk"><input type="checkbox" id="voteMulti"> <span id="voteMultiText">복수 선택 가능 (여러 개 고르기)</span></label>
         </div>
         <label class="vl">선착순 정원 <span style="font-weight:400; color:var(--text-3);" id="voteCapHint">(참석 인원 제한, 비우면 제한 없음)</span></label>
         <input type="number" id="voteCap" inputmode="numeric" min="0" max="200" placeholder="예: 16">
@@ -1394,7 +1397,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-29-h"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-29-i"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4037,7 +4040,7 @@ function voteListen() {
   db.ref("votes").on("value", function(snap) { voteData = snap.val() || {}; voteSig = ""; renderVotes(); }, function() { voteListening = false; });
 }
 function voteIsEnded(p) { return !!(p.closed || (p.endAt && Date.now() >= p.endAt)); }
-function voteLimited(p, idx) { return p.cap > 0 && (p.type === "attend" ? idx === 0 : true); }
+function voteLimited(p, idx) { return p.cap > 0 && p.options[idx] !== "불참"; }
 function voteFmt(ms) {
   var d = new Date(ms), z = function(n) { return n < 10 ? "0" + n : "" + n; };
   return (d.getMonth() + 1) + "/" + d.getDate() + " " + z(d.getHours()) + ":" + z(d.getMinutes());
@@ -4050,15 +4053,20 @@ function voteToggleForm() {
 function voteTypeChanged() {
   var t = document.getElementById("voteType").value;
   document.getElementById("voteOptWrap").style.display = (t === "general") ? "" : "none";
-  document.getElementById("voteCapHint").textContent = (t === "attend") ? "(참석 인원 제한, 비우면 제한 없음)" : "(선택지마다 적용, 비우면 제한 없음)";
+  document.getElementById("voteMultiWrap").style.display = (t === "general" || t === "attendAP") ? "" : "none";
+  document.getElementById("voteMultiText").textContent = (t === "attendAP") ? "오전·오후 모두 참석 가능 (둘 다 선택 허용)" : "복수 선택 가능 (여러 개 고르기)";
+  document.getElementById("voteCapHint").textContent = (t === "attend") ? "(참석 인원 제한, 비우면 제한 없음)" : (t === "attendAP" ? "(오전·오후 각각 적용, 비우면 제한 없음)" : "(선택지마다 적용, 비우면 제한 없음)");
 }
 function voteCreate() {
   if (!admin) { toast("관리자만 투표를 만들 수 있습니다"); return; }
   var title = document.getElementById("voteTitle").value.trim();
   var type = document.getElementById("voteType").value;
+  var isAP = (type === "attendAP");
+  if (isAP) type = "attend";
   if (!title) { toast("제목을 입력하세요"); return; }
   var options, multi = false;
-  if (type === "attend") { options = ["참석"]; }
+  if (isAP) { options = ["오전 참석", "오후 참석"]; multi = document.getElementById("voteMulti").checked; }
+  else if (type === "attend") { options = ["참석"]; }
   else {
     options = document.getElementById("voteOptions").value.split("\n").map(function(x) { return x.trim(); }).filter(function(x) { return x; });
     var seen = {}; options = options.filter(function(x) { if (seen[x]) return false; seen[x] = 1; return true; });
@@ -4156,7 +4164,7 @@ function voteCardHtml(id, p) {
   var meta = [];
   meta.push(ended ? (p.closed ? "관리자가 종료함" : "마감: " + voteFmt(p.endAt)) : (p.endAt ? "마감 " + voteFmt(p.endAt) + "까지" : "수동 종료"));
   if (p.multi) meta.push("복수 선택 가능");
-  if (p.cap > 0) meta.push("선착순 " + p.cap + "명" + (p.type === "attend" ? " (참석)" : " (선택지별)"));
+  if (p.cap > 0) meta.push("선착순 " + p.cap + "명" + (p.type === "attend" && p.options.length === 1 ? " (참석)" : " (선택지별)"));
   meta.push("참여 " + voters + "명");
   h += '<div class="vmeta">' + meta.join(" · ") + '</div>';
   p.options.forEach(function(o, ix) {
