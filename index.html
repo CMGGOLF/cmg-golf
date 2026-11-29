@@ -982,11 +982,11 @@ body.kb-open #kbMenuBtn { display: block; }
   <div id="roomNotice" class="notice notice-warn" style="display:none; margin-bottom:14px;"></div>
   <div id="voteArea">
     <div id="voteAdminBox" style="display:none; margin-bottom:12px;">
-      <div style="display:flex; gap:8px;">
-        <button class="btn btn-gold btn-sm" id="voteFormToggle" onclick="voteToggleForm()" style="flex:1;">🗳 투표 만들기</button>
-        <button class="btn btn-green-outline btn-sm" id="voteAllLinkBtn" onclick="voteCopyLink('all')" style="flex:1;">🔗 전체 투표 링크 복사</button>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <button class="btn btn-gold btn-sm" id="voteFormToggle" onclick="voteToggleForm()" style="width:auto; padding:6px 11px; font-size:12.5px; line-height:1.2; border-radius:8px;">🗳 투표 만들기</button>
+        <button class="btn btn-green-outline btn-sm" id="voteAllLinkBtn" onclick="voteCopyLink('all')" style="width:auto; padding:6px 11px; font-size:12.5px; line-height:1.2; border-radius:8px;">🔗 전체 링크</button>
+        <span class="vmeta" style="margin:0 0 0 auto; font-size:11px;">투표 이름: <b id="voteAsName">-</b> <a href="#" onclick="voteChangeAs();return false;" style="color:var(--green-dark);">변경</a></span>
       </div>
-      <div class="vmeta" style="margin-top:8px;">관리자 모드 투표 이름: <b id="voteAsName">-</b> <a href="#" onclick="voteChangeAs();return false;" style="color:var(--green-dark);">변경</a></div>
       <div class="vcard vform" id="voteForm" style="display:none; margin-top:10px;">
         <div class="vtitle" style="margin-bottom:2px;" id="voteFormTitle">새 투표 만들기</div>
         <label class="vl">제목</label>
@@ -1413,7 +1413,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-30-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-30-b"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4329,11 +4329,11 @@ function voteCardHtml(id, p) {
     }
   });
   var act = [];
-  if (!ended && mine.length) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteCancel(\'' + id + '\')">' + (p.type === "attend" ? '참석 취소' : '내 투표 취소') + '</button>');
-  if (admin && !ended) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteClose(\'' + id + '\')">지금 종료</button>');
-  if (admin) act.push('<button class="btn btn-gold btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteCopyLink(\'' + id + '\')">🔗 링크 복사</button>');
-  if (admin) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteEdit(\'' + id + '\')">✏ 수정</button>');
-  if (admin) act.push('<button class="btn btn-danger btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteDelete(\'' + id + '\')">삭제</button>');
+  if (!ended && mine.length) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteCancel(\'' + id + '\')">' + (p.type === "attend" ? '참석 취소' : '내 투표 취소') + '</button>');
+  if (admin && !ended) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteClose(\'' + id + '\')">지금 종료</button>');
+  if (admin) act.push('<button class="btn btn-gold btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteCopyLink(\'' + id + '\')">🔗 링크 복사</button>');
+  if (admin) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteEdit(\'' + id + '\')">✏ 수정</button>');
+  if (admin) act.push('<button class="btn btn-danger btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteDelete(\'' + id + '\')">삭제</button>');
   if (act.length) h += '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' + act.join("") + '</div>';
   if (!ended && !me && !admin) h += '<div class="vmeta" style="margin-top:8px;color:#b8860b;">투표하려면 위에서 로그인해주세요.</div>';
   return h + '</div>';
