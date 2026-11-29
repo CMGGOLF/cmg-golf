@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CMG 골프 투표</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="CMG 골프 투표">
+<meta property="og:description" content="마감 시간 전까지 투표해 주세요. 선착순 정원이 차면 마감됩니다.">
+<meta property="og:url" content="https://cmggolf.github.io/cmg-golf/vote.html">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="CMG 골프 투표">
+<meta name="twitter:description" content="마감 시간 전까지 투표해 주세요. 선착순 정원이 차면 마감됩니다.">
+<style>
+  body { font-family: 'Noto Sans KR', sans-serif; background:#f2f6f2; color:#1a2e1a; text-align:center; padding:60px 20px; }
+  a { color:#157a3c; font-weight:700; }
+</style>
+</head>
+<body>
+<p>투표 화면으로 이동하는 중입니다…</p>
+<p><a id="go" href="./">자동으로 이동하지 않으면 여기를 눌러주세요</a></p>
+<script>
+  // 카톡 미리보기는 이 페이지의 위 문구(og)를 읽고, 사람이 열면 본 앱(index.html)의 투표 화면으로 바로 이동합니다.
+  var target = "./" + location.search + location.hash;
+  document.getElementById("go").href = target;
+  location.replace(target);
+</script>
+</body>
+</html>
