@@ -1194,7 +1194,7 @@ body.kb-open #kbMenuBtn { display: block; }
         <p>현재 연결된 방이 없습니다</p>
       </div>
     </div>
-    <div class="admin-section">
+    <div class="admin-section" id="rankAdminSection">
       <div class="card-title">🏆 순위 관리</div>
       <div style="font-size:13px; color:var(--text-2); margin-bottom:12px; line-height:1.7;">
         미리보기로 순위를 먼저 확인하고,<br>준비가 되면 전체 공개하세요.
@@ -1394,7 +1394,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-29-d"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-29-h"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -2408,8 +2408,8 @@ function unlockAdmin() {
   }).catch(function() { toast("서버 연결을 확인해주세요"); });
 }
 function applyAdminRoleVisibility() {
-  // 부관리자는 경기방 생성 · 순위 관리 · 팀편성 관리만 볼 수 있음
-  var subAdminHiddenIds = ["participantAdminCard", "attendanceAdminSection", "memberAdminSection", "handiStatsAdminSection", "handiPolicyAdminSection"];
+  // 부관리자는 경기방 생성 · 팀편성 관리 · 투표 관리만 볼 수 있음
+  var subAdminHiddenIds = ["participantAdminCard", "rankAdminSection", "attendanceAdminSection", "memberAdminSection", "handiStatsAdminSection", "handiPolicyAdminSection", "roomCleanupCard"];
   var hideForSub = (adminRole === "sub");
   subAdminHiddenIds.forEach(function(id) {
     var el = document.getElementById(id);
@@ -2496,7 +2496,7 @@ function refreshAdminPlayerList() {
       '<div style="font-size:12px; color:var(--text-3); margin-right:12px; font-family:\'DM Mono\',monospace">' +
         (p.hasScore ? p.score + ' - ' + p.handi + ' = <strong style="color:var(--gold)">' + p.net + '</strong>' : '<span style="color:#fca5a5">점수입력 대기중</span>') +
       '</div>' +
-      '<button onclick="deletePlayer(\'' + p.name + '\')" style="background:none; border:none; font-size:16px; cursor:pointer; padding:4px; color:var(--text-3);">🗑</button>' +
+      (adminRole === "sub" ? '' : '<button onclick="deletePlayer(\'' + p.name + '\')" style="background:none; border:none; font-size:16px; cursor:pointer; padding:4px; color:var(--text-3);">🗑</button>') +
     '</div>';
   }).join("");
   updateTeamSelectCount();
@@ -2547,6 +2547,7 @@ function updateTeamSelectCount() {
 
 function deletePlayer(name) {
   if (!admin) { toast("관리자만 가능합니다"); return; }
+  if (adminRole === "sub") { toast("부관리자는 참가자를 삭제할 수 없습니다"); return; }
   if (!confirm("[" + name + "] 을 삭제할까요?")) return;
   if (useFirebase) db.ref("rooms/" + currentRoom + "/players/" + name).remove();
   else { delete localData[name]; renderRank(); renderParticipantList(); refreshAdminPlayerList(); refreshAdminRoomStatus(); }
@@ -4144,7 +4145,11 @@ function voteCardHtml(id, p) {
     a.o.forEach(function(ix) { if (counts[ix]) counts[ix].push({ name: k, t: a.t || 0 }); });
   });
   counts.forEach(function(arr) { arr.sort(function(a, b) { return a.t - b.t; }); });
-  var voters = Object.keys(ans).length;
+  var isAtt = (p.type === "attend");
+  var hidden = function(o) { return isAtt && o === "불참"; }; // 예전에 만든 참석 투표에 남은 '불참' 선택지는 숨김
+  var seen = {};
+  p.options.forEach(function(o, ix) { if (!hidden(o)) counts[ix].forEach(function(v) { seen[v.name] = 1; }); });
+  var voters = isAtt ? Object.keys(seen).length : Object.keys(ans).length;
   var maxC = Math.max(1, voters);
   var h = '<div class="vcard' + (ended ? ' ended' : '') + '">';
   h += '<div class="vtitle"><span class="vbadge ' + (p.type === "attend" ? 'att">모임참석' : 'gen">투표') + '</span>' + (ended ? '<span class="vbadge end">종료</span>' : '') + vEsc(p.title) + '</div>';
@@ -4155,6 +4160,7 @@ function voteCardHtml(id, p) {
   meta.push("참여 " + voters + "명");
   h += '<div class="vmeta">' + meta.join(" · ") + '</div>';
   p.options.forEach(function(o, ix) {
+    if (hidden(o)) return;
     var c = counts[ix].length, lim = voteLimited(p, ix), isFull = lim && c >= p.cap, isMine = mine.indexOf(ix) >= 0;
     var off = ended || (isFull && !isMine);
     var pct = Math.round(c / maxC * 100);
@@ -4164,14 +4170,10 @@ function voteCardHtml(id, p) {
       '<span class="vcnt">' + c + (lim ? ' / ' + p.cap : '') + '명</span></button>';
     if (canNames && c) {
       h += '<div class="vnames">' + counts[ix].map(function(v, n) {
-        return '<span class="vname' + (v.name === me ? ' me' : '') + '">' + (lim ? (n + 1) + '. ' : '') + vEsc(v.name) + '</span>';
+        return '<span class="vname' + (v.name === me ? ' me' : '') + '">' + (n + 1) + '. ' + vEsc(v.name) + '</span>'; // 투표한 순서대로 번호
       }).join("") + '</div>';
     }
   });
-  if (canNames && members.length) {
-    var no = members.filter(function(m) { return !ans[m]; });
-    if (no.length) h += '<div class="vmeta" style="margin-top:8px;"><b>' + (p.type === "attend" ? '아직 참석 의사 없음 ' : '미투표 ') + no.length + '명</b> · ' + no.map(vEsc).join(", ") + '</div>';
-  }
   var act = [];
   if (!ended && mine.length) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteCancel(\'' + id + '\')">' + (p.type === "attend" ? '참석 취소' : '내 투표 취소') + '</button>');
   if (admin && !ended) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteClose(\'' + id + '\')">지금 종료</button>');
