@@ -975,17 +975,14 @@ body.kb-open #kbMenuBtn { display: block; }
         <div class="vtitle" style="margin-bottom:2px;">새 투표 만들기</div>
         <label class="vl">제목</label>
         <input type="text" id="voteTitle" maxlength="60" placeholder="예: 12월 정기모임 참석하시나요?" autocomplete="off">
-        <label class="vchk"><input type="checkbox" id="voteAP" onchange="voteTypeChanged()"> <span>오전 / 오후 나눠서 참석 받기</span></label>
-        <div id="voteTimeWrap" style="display:none;">
-          <label class="vl">오전 시간 <span style="font-weight:400; color:var(--text-3);">(선택, 예: 07:00)</span></label>
-          <input type="time" id="voteAmTime">
-          <label class="vl">오후 시간 <span style="font-weight:400; color:var(--text-3);">(선택, 예: 13:00)</span></label>
-          <input type="time" id="votePmTime">
+        <div id="voteOptWrap">
+          <label class="vl">선택지 (한 줄에 하나, 2~8개)</label>
+          <textarea id="voteOptions" placeholder="예:&#10;오전 7시&#10;오후 1시"></textarea>
         </div>
-        <div id="voteMultiWrap" style="display:none;">
+        <div id="voteMultiWrap">
           <label class="vchk"><input type="checkbox" id="voteMulti"> <span id="voteMultiText">복수 선택 가능 (여러 개 고르기)</span></label>
         </div>
-        <label class="vl">선착순 정원 <span style="font-weight:400; color:var(--text-3);" id="voteCapHint">(참석 인원 제한, 비우면 제한 없음)</span></label>
+        <label class="vl">선착순 정원 <span style="font-weight:400; color:var(--text-3);" id="voteCapHint">(선택지마다 적용, 비우면 제한 없음)</span></label>
         <input type="number" id="voteCap" inputmode="numeric" min="0" max="200" placeholder="예: 16">
         <label class="vl">투표 종료 일시 <span style="font-weight:400; color:var(--text-3);">(비우면 수동 종료)</span></label>
         <input type="datetime-local" id="voteEnd">
@@ -1394,7 +1391,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-29-l"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-29-o"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4047,25 +4044,20 @@ function voteToggleForm() {
   f.style.display = (f.style.display === "none") ? "" : "none";
   if (f.style.display !== "none") voteTypeChanged();
 }
-function voteTypeChanged() {
-  var ap = document.getElementById("voteAP").checked;
-  document.getElementById("voteMultiWrap").style.display = ap ? "" : "none";
-  document.getElementById("voteTimeWrap").style.display = ap ? "" : "none";
-  document.getElementById("voteMultiText").textContent = "오전·오후 모두 참석 가능 (둘 다 선택 허용)";
-  document.getElementById("voteCapHint").textContent = ap ? "(오전·오후 각각 적용, 비우면 제한 없음)" : "(참석 인원 제한, 비우면 제한 없음)";
-}
+function voteTypeChanged() {}
 function voteCreate() {
   if (!admin) { toast("관리자만 투표를 만들 수 있습니다"); return; }
   var title = document.getElementById("voteTitle").value.trim();
-  var type = "attend";
-  var isAP = document.getElementById("voteAP").checked;
+  var type = "general";
   if (!title) { toast("제목을 입력하세요"); return; }
   var options, multi = false;
-  if (isAP) {
-    var amT = document.getElementById("voteAmTime").value, pmT = document.getElementById("votePmTime").value;
-    options = ["오전 참석" + (amT ? " (" + amT + ")" : ""), "오후 참석" + (pmT ? " (" + pmT + ")" : "")];
-    multi = document.getElementById("voteMulti").checked; }
-  else if (type === "attend") { options = ["참석"]; }
+  if (type === "attend") { options = ["참석"]; }
+  else {
+    options = document.getElementById("voteOptions").value.split("\n").map(function(x) { return x.trim(); }).filter(function(x) { return x; });
+    var seen = {}; options = options.filter(function(x) { if (seen[x]) return false; seen[x] = 1; return true; });
+    if (options.length < 2 || options.length > 8) { toast("선택지는 2~8개여야 합니다"); return; }
+    multi = document.getElementById("voteMulti").checked;
+  }
   var cap = parseInt(document.getElementById("voteCap").value, 10); if (!(cap > 0)) cap = 0;
   var endStr = document.getElementById("voteEnd").value, endAt = 0;
   if (endStr) { endAt = new Date(endStr).getTime(); if (!(endAt > Date.now())) { toast("종료 일시는 현재보다 뒤여야 합니다"); return; } }
@@ -4076,7 +4068,7 @@ function voteCreate() {
       toast("🗳 투표가 시작되었습니다");
       document.getElementById("voteTitle").value = "";
       document.getElementById("voteCap").value = ""; document.getElementById("voteEnd").value = "";
-      document.getElementById("voteMulti").checked = false; document.getElementById("voteAmTime").value = ""; document.getElementById("votePmTime").value = "";
+      document.getElementById("voteMulti").checked = false; document.getElementById("voteOptions").value = "";
       document.getElementById("voteForm").style.display = "none";
     }).catch(function() { toast("⚠ 투표 생성 실패 (Firebase 규칙에서 votes 쓰기가 막혀 있을 수 있습니다)"); });
 }
@@ -4104,10 +4096,13 @@ function votePick(id, idx) {
     }
   }
   if (voteIsEnded(p)) { toast("종료된 투표입니다"); return; }
-  var mine = voteMine(p).slice(), pos = mine.indexOf(idx), next;
-  if (p.multi) { next = mine.slice(); if (pos >= 0) next.splice(pos, 1); else next.push(idx); }
-  else { if (pos >= 0) { if (p.type !== "attend") return; next = []; } else next = [idx]; } // 참석 투표는 다시 누르면 취소
-  voteSubmit(id, next);
+  // 연속으로 빠르게 눌러도 꼬이지 않도록, 토글 계산은 서버의 최신 내 투표를 기준으로 트랜잭션 안에서 한다
+  voteSubmit(id, function(mine) {
+    var pos = mine.indexOf(idx), next;
+    if (p.multi) { next = mine.slice(); if (pos >= 0) next.splice(pos, 1); else next.push(idx); }
+    else { if (pos >= 0) { if (p.type !== "attend") return null; next = []; } else next = [idx]; } // 참석 투표는 다시 누르면 취소
+    return next;
+  });
 }
 function voteCancel(id) {
   var p = voteData[id];
@@ -4115,12 +4110,15 @@ function voteCancel(id) {
   if (!confirm("내 투표를 취소할까요?")) return;
   voteSubmit(id, []);
 }
-function voteSubmit(id, idxs) {
-  var me = voteMe(), p = voteData[id], full = -1;
+function voteSubmit(id, arg) {
+  var me = voteMe(), p = voteData[id], full = -1, idxs = [];
   if (!useFirebase || !me || !p) return;
   db.ref("votes/" + id + "/ans").transaction(function(cur) {
     cur = cur || {};
     var prev = (cur[me] && Array.isArray(cur[me].o)) ? cur[me].o : [];
+    full = -1;
+    idxs = (typeof arg === "function") ? arg(prev) : arg;
+    if (!idxs) return cur; // 변경 없음
     for (var i = 0; i < idxs.length; i++) {
       var ix = idxs[i];
       if (!voteLimited(p, ix) || prev.indexOf(ix) >= 0) continue; // 이미 내가 가진 자리는 유지
