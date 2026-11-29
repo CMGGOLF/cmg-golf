@@ -821,8 +821,8 @@ body.kb-open #kbMenuBtn { display: block; }
 .vopt .vcnt { font-family:'DM Mono',monospace; font-size:13px; white-space:nowrap; }
 .vopt.mine { border-color:var(--green); background:#eef8f1; font-weight:700; }
 .vopt.off { opacity:.55; cursor:default; }
-.vnames { font-size:12px; color:var(--text-2); line-height:1.9; padding:2px 4px 4px; }
-.vname { display:inline-block; padding:1px 8px; margin:2px 4px 2px 0; border-radius:10px; background:#eaf1ea; }
+.vnames { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; font-size:11.5px; color:var(--text-2); padding:4px 0 6px; }
+.vname { display:block; padding:3px 1px; border-radius:8px; background:#eaf1ea; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; letter-spacing:-0.02em; }
 .vname.me { background:rgba(26,138,70,0.22); font-weight:700; }
 .vform label.vl { display:block; font-size:13px; font-weight:700; color:var(--text-2); margin:12px 0 6px; }
 .vform input[type=text], .vform input[type=number], .vform input[type=datetime-local], .vform select, .vform textarea {
@@ -976,7 +976,7 @@ body.kb-open #kbMenuBtn { display: block; }
       <button class="btn btn-gold btn-sm" id="voteFormToggle" onclick="voteToggleForm()">🗳 투표 만들기</button>
       <div class="vmeta" style="margin-top:8px;">관리자 모드 투표 이름: <b id="voteAsName">-</b> <a href="#" onclick="voteChangeAs();return false;" style="color:var(--green-dark);">변경</a></div>
       <div class="vcard vform" id="voteForm" style="display:none; margin-top:10px;">
-        <div class="vtitle" style="margin-bottom:2px;">새 투표 만들기</div>
+        <div class="vtitle" style="margin-bottom:2px;" id="voteFormTitle">새 투표 만들기</div>
         <label class="vl">제목</label>
         <input type="text" id="voteTitle" maxlength="60" placeholder="예: 12월 정기모임 참석하시나요?" autocomplete="off">
         <div id="voteOptWrap">
@@ -989,9 +989,13 @@ body.kb-open #kbMenuBtn { display: block; }
         </div>
         <label class="vl">투표 종료 일시 <span style="font-weight:400; color:var(--text-3);">(비우면 수동 종료)</span></label>
         <input type="datetime-local" id="voteEnd">
+        <div id="voteReopenWrap" style="display:none;">
+          <label class="vchk"><input type="checkbox" id="voteReopen"> <span>종료된 투표 다시 열기</span></label>
+        </div>
+        <div id="voteEditNote" style="display:none; font-size:12px; color:var(--text-3); margin-top:10px; line-height:1.6;">수정 중입니다. 이미 투표한 내용은 그대로 유지됩니다. 기존 선택지는 이름과 정원만 바꿀 수 있고(삭제 불가), 새 선택지는 추가할 수 있습니다. 정원을 현재 인원보다 줄여도 기존 투표자는 빠지지 않고 새 투표만 막힙니다.</div>
         <div style="font-size:12px; color:var(--text-3); margin-top:10px; line-height:1.6;">회원명부 기명 투표입니다. 누가 어디에 투표했는지 로그인한 회원에게 이름이 표시됩니다.</div>
         <div class="btn-row" style="margin-top:12px;">
-          <button class="btn btn-green btn-sm" onclick="voteCreate()">투표 시작</button>
+          <button class="btn btn-green btn-sm" id="voteSubmitBtn" onclick="voteCreate()">투표 시작</button>
           <button class="btn btn-gray btn-sm" onclick="voteToggleForm()">취소</button>
         </div>
       </div>
@@ -1394,7 +1398,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-29-p"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-29-t"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4044,25 +4048,57 @@ function voteFmt(ms) {
   var d = new Date(ms), z = function(n) { return n < 10 ? "0" + n : "" + n; };
   return (d.getMonth() + 1) + "/" + d.getDate() + " " + z(d.getHours()) + ":" + z(d.getMinutes());
 }
+var voteEditId = "", voteEditOrig = 0, voteEditEndStr = "";
+function voteSetMode(editing) {
+  document.getElementById("voteFormTitle").textContent = editing ? "투표 수정" : "새 투표 만들기";
+  document.getElementById("voteSubmitBtn").textContent = editing ? "수정 저장" : "투표 시작";
+  document.getElementById("voteEditNote").style.display = editing ? "" : "none";
+  if (!editing) { voteEditId = ""; voteEditOrig = 0; voteEditEndStr = ""; document.getElementById("voteReopenWrap").style.display = "none"; document.getElementById("voteReopen").checked = false; }
+}
+function voteClearForm() {
+  document.getElementById("voteTitle").value = ""; document.getElementById("voteEnd").value = "";
+  document.getElementById("voteMulti").checked = false; voteResetRows();
+}
 function voteToggleForm() {
   var f = document.getElementById("voteForm");
-  f.style.display = (f.style.display === "none") ? "" : "none";
-  if (f.style.display !== "none") voteTypeChanged();
+  if (f.style.display === "none") { voteSetMode(false); voteClearForm(); f.style.display = ""; voteTypeChanged(); }
+  else { f.style.display = "none"; voteSetMode(false); }
 }
-function voteAddRow(label, cap) {
+function voteLocalInput(ms) {
+  var d = new Date(ms), z = function(n) { return n < 10 ? "0" + n : "" + n; };
+  return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes());
+}
+function voteEdit(id) {
+  var p = voteData[id];
+  if (!admin || !p) return;
+  voteSetMode(true);
+  voteEditId = id; voteEditOrig = p.options.length;
+  document.getElementById("voteTitle").value = p.title || "";
+  document.getElementById("voteMulti").checked = !!p.multi;
+  var box = document.getElementById("voteRows"); box.innerHTML = "";
+  p.options.forEach(function(o, i) { voteAddRow(o, voteCapOf(p, i), true); });
+  voteEditEndStr = p.endAt ? voteLocalInput(p.endAt) : "";
+  document.getElementById("voteEnd").value = voteEditEndStr;
+  document.getElementById("voteReopenWrap").style.display = voteIsEnded(p) ? "" : "none";
+  document.getElementById("voteReopen").checked = false;
+  var f = document.getElementById("voteForm"); f.style.display = "";
+  var bx = document.getElementById("voteAdminBox"); bx.style.display = "";
+  try { f.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {}
+}
+function voteAddRow(label, cap, locked) {
   var box = document.getElementById("voteRows");
   if (box.children.length >= 8) { toast("선택지는 최대 8개입니다"); return; }
   var row = document.createElement("div"); row.className = "vrow";
   row.innerHTML = '<input type="text" class="vr-label" maxlength="40" placeholder="선택지 (예: 일요일 오전 11시)" autocomplete="off">' +
     '<input type="number" class="vr-cap" inputmode="numeric" min="0" max="200" placeholder="정원">' +
-    '<button type="button" title="삭제" onclick="voteRemoveRow(this)">✕</button>';
+    (locked ? '<button type="button" disabled style="visibility:hidden">✕</button>' : '<button type="button" title="삭제" onclick="voteRemoveRow(this)">✕</button>');
   if (label) row.querySelector(".vr-label").value = label;
   if (cap) row.querySelector(".vr-cap").value = cap;
   box.appendChild(row);
 }
 function voteRemoveRow(btn) {
   var box = document.getElementById("voteRows");
-  if (box.children.length <= 2) { toast("선택지는 최소 2개가 필요합니다"); return; }
+  if (box.children.length <= 2 || box.children.length <= voteEditOrig) { toast("선택지는 최소 2개가 필요하고, 기존 선택지는 지울 수 없습니다"); return; }
   btn.parentNode.parentNode.removeChild(btn.parentNode);
 }
 function voteResetRows() { document.getElementById("voteRows").innerHTML = ""; voteAddRow(); voteAddRow(); }
@@ -4076,7 +4112,7 @@ function voteCreate() {
   var rows = document.querySelectorAll("#voteRows .vrow");
   for (var ri = 0; ri < rows.length; ri++) {
     var lb = rows[ri].querySelector(".vr-label").value.trim();
-    if (!lb) continue;
+    if (!lb) { if (voteEditId && ri < voteEditOrig) { toast("기존 선택지 이름은 비울 수 없습니다"); return; } continue; }
     if (seen[lb]) { toast("같은 선택지가 두 번 들어갔습니다: " + lb); return; }
     seen[lb] = 1;
     var cp = parseInt(rows[ri].querySelector(".vr-cap").value, 10);
@@ -4085,8 +4121,19 @@ function voteCreate() {
   if (options.length < 2 || options.length > 8) { toast("선택지는 2~8개를 입력하세요"); return; }
   var cap = 0;
   var endStr = document.getElementById("voteEnd").value, endAt = 0;
-  if (endStr) { endAt = new Date(endStr).getTime(); if (!(endAt > Date.now())) { toast("종료 일시는 현재보다 뒤여야 합니다"); return; } }
+  if (endStr) { endAt = new Date(endStr).getTime(); if (!(endAt > Date.now()) && !(voteEditId && endStr === voteEditEndStr)) { toast("종료 일시는 현재보다 뒤여야 합니다"); return; } }
   if (!useFirebase) { toast("서버 연결 후 사용할 수 있습니다"); return; }
+  if (voteEditId) {
+    var eid = voteEditId, ep = voteData[eid];
+    if (!ep) { toast("수정할 투표를 찾을 수 없습니다"); return; }
+    var upd = { title: title, options: options, caps: caps, cap: 0, multi: multi, endAt: endAt };
+    if (document.getElementById("voteReopen").checked) upd.closed = false;
+    db.ref("votes/" + eid).update(upd).then(function() {
+      toast("✏ 투표를 수정했습니다");
+      document.getElementById("voteForm").style.display = "none"; voteSetMode(false); voteClearForm();
+    }).catch(function() { toast("⚠ 투표 수정 실패"); });
+    return;
+  }
   var id = db.ref("votes").push().key;
   db.ref("votes/" + id).set({ title: title, type: type, options: options, caps: caps, multi: multi, cap: cap, endAt: endAt, closed: false, created: Date.now(), by: loggedInMemberName || "관리자" })
     .then(function() {
@@ -4177,13 +4224,6 @@ function voteCardHtml(id, p) {
   var maxC = Math.max(1, voters);
   var h = '<div class="vcard' + (ended ? ' ended' : '') + '">';
   h += '<div class="vtitle"><span class="vbadge ' + (p.type === "attend" ? 'att">모임참석' : 'gen">투표') + '</span>' + (ended ? '<span class="vbadge end">종료</span>' : '') + vEsc(p.title) + '</div>';
-  var meta = [];
-  meta.push(ended ? (p.closed ? "관리자가 종료함" : "마감: " + voteFmt(p.endAt)) : (p.endAt ? "마감 " + voteFmt(p.endAt) + "까지" : "수동 종료"));
-  if (p.multi) meta.push("복수 선택 가능");
-  var anyCap = p.options.some(function(o, i) { return voteCapOf(p, i) > 0; });
-  if (anyCap) meta.push("선착순 정원 있음");
-  meta.push("참여 " + voters + "명");
-  h += '<div class="vmeta">' + meta.join(" · ") + '</div>';
   p.options.forEach(function(o, ix) {
     if (hidden(o)) return;
     var c = counts[ix].length, lim = voteLimited(p, ix), isFull = lim && c >= voteCapOf(p, ix), isMine = mine.indexOf(ix) >= 0;
@@ -4195,13 +4235,14 @@ function voteCardHtml(id, p) {
       '<span class="vcnt">' + c + (lim ? ' / ' + voteCapOf(p, ix) : '') + '명</span></button>';
     if (canNames && c) {
       h += '<div class="vnames">' + counts[ix].map(function(v, n) {
-        return '<span class="vname' + (v.name === me ? ' me' : '') + '">' + (n + 1) + '. ' + vEsc(v.name) + '</span>'; // 투표한 순서대로 번호
+        return '<span class="vname' + (v.name === me ? ' me' : '') + '" title="' + vEsc(v.name) + '"><small style="font-size:9.5px; opacity:.65;">' + (n + 1) + '</small> ' + vEsc(v.name) + '</span>'; // 투표한 순서대로 번호
       }).join("") + '</div>';
     }
   });
   var act = [];
   if (!ended && mine.length) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteCancel(\'' + id + '\')">' + (p.type === "attend" ? '참석 취소' : '내 투표 취소') + '</button>');
   if (admin && !ended) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteClose(\'' + id + '\')">지금 종료</button>');
+  if (admin) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteEdit(\'' + id + '\')">✏ 수정</button>');
   if (admin) act.push('<button class="btn btn-danger btn-sm" style="width:auto;padding:8px 12px;font-size:13px;" onclick="voteDelete(\'' + id + '\')">삭제</button>');
   if (act.length) h += '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' + act.join("") + '</div>';
   if (!ended && !me && !admin) h += '<div class="vmeta" style="margin-top:8px;color:#b8860b;">투표하려면 위에서 로그인해주세요.</div>';
