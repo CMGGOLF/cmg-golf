@@ -1465,7 +1465,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-30-r"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-01-d"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -1667,10 +1667,10 @@ function createRoom() {
   if (!admin) { toast("관리자 인증이 풀렸습니다."); return; }
   var name = document.getElementById("newRoomInput").value.trim();
   if (!name) { toast("새로운 방 이름을 입력하세요"); return; }
-  currentRoom = name; updateRoomBadge();
-  var __meta = { published: false, autoPublish: false, autoTeam: false, autoTeamTarget: 20, teamSize: 4, autoTeamDone: false, created: Date.now() };
   var __vl = voteLinkGet();
   if (__vl === false) return;
+  currentRoom = name; updateRoomBadge();
+  var __meta = { published: false, autoPublish: false, autoTeam: false, autoTeamTarget: 20, teamSize: 4, autoTeamDone: false, created: Date.now() };
   if (__vl) __meta.voteLink = __vl;
   if (useFirebase) db.ref("rooms/" + currentRoom + "/meta").set(__meta);
   toast("방 [" + name + "] 생성 완료!");
@@ -4145,7 +4145,7 @@ function voteLinkGet() {
   if (!opts.length) { toast("연결할 투표 선택지를 체크하세요"); return false; }
   return { id: sel.value, opts: opts };
 }
-var voteSyncBusy = false;
+var voteSyncBusy = false, voteSyncWarned = false;
 // 투표가 끝난 뒤, 연결된 방에 투표자를 자동 등록(핸디·점수는 본인이 입력). 취소·변경으로 빠진 사람은 등록 해제.
 function voteSyncRooms() {
   if (!useFirebase || voteSyncBusy || !allRooms) return;
@@ -4185,7 +4185,7 @@ function voteSyncRooms() {
   db.ref().update(updates).then(function() {
     voteSyncBusy = false;
     if (n || removed) toast("🗳 투표 연결 방 등록: +" + n + (removed ? " / -" + removed : "") + "명");
-  }).catch(function() { voteSyncBusy = false; });
+  }).catch(function(e) { voteSyncBusy = false; if (!voteSyncWarned) { voteSyncWarned = true; toast("⚠ 투표자 자동등록 실패: " + ((e && (e.code || e.message)) || "권한/네트워크 확인")); } });
 }
 function voteIsEnded(p) { return !!(p.closed || (p.endAt && Date.now() >= p.endAt)); }
 // 선택지별 정원(caps 배열). 예전에 만든 투표는 투표 전체 공통 정원(cap)을 사용.
@@ -4378,6 +4378,12 @@ function voteGoDeep() {
 // 서버가 없어서 관리자/부관리자가 앱을 열었을 때 실행된다. 수동 종료한 투표는 종료 시각(closedAt)이 없으면 이번에 기록해 그때부터 센다.
 var VOTE_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 var votePurgeBusy = false;
+// 보관함으로 보낼 투표인가: 종료된 투표 중, 중간에 직접 종료했더라도 처음 정한 종료 시각 전이면 목록에 계속 보여준다
+function voteInArchive(p) {
+  if (!voteIsEnded(p)) return false;
+  if (p.closed && p.endAt && Date.now() < p.endAt) return false;
+  return true;
+}
 function votePurge() {
   if (!admin || !useFirebase || votePurgeBusy) return;
   var ids = Object.keys(voteData || {});
@@ -4386,7 +4392,7 @@ function votePurge() {
   ids.forEach(function(id) {
     var p = voteData[id];
     if (!p || !Array.isArray(p.options) || !voteIsEnded(p)) return;
-    var endedAt = p.closed ? p.closedAt : p.endAt;
+    var endedAt = p.closed ? Math.max(p.closedAt || 0, p.endAt || 0) : p.endAt;
     if (p.closed && !p.closedAt) { updates["votes/" + id + "/closedAt"] = now; stamp++; return; }
     if (endedAt && now - endedAt > VOTE_KEEP_MS) { updates["votes/" + id] = null; del++; }
   });
@@ -4552,7 +4558,7 @@ function renderVotes() {
   var asEl = document.getElementById("voteAsName"); if (asEl) asEl.textContent = loggedInMemberName || voteAdminAs || "미지정 (투표 시 입력)";
   var ids = Object.keys(voteData).sort(function(a, b) { return (voteData[b].created || 0) - (voteData[a].created || 0); });
   var live = [], done = [];
-  ids.forEach(function(id) { var p = voteData[id]; if (!p || !Array.isArray(p.options)) return; (voteIsEnded(p) ? done : live).push(id); });
+  ids.forEach(function(id) { var p = voteData[id]; if (!p || !Array.isArray(p.options)) return; (voteInArchive(p) ? done : live).push(id); });
   var h = live.map(function(id) { return voteCardHtml(id, voteData[id]); }).join("");
   if (done.length) {
     h += '<details id="voteEndedBox"' + (voteEndedOpen ? ' open' : '') + ' style="margin-bottom:12px;"><summary style="font-size:13px; color:var(--text-2); cursor:pointer; padding:6px 2px; font-weight:600;">📦 보관함 · 종료된 투표 ' + done.length + '개</summary>' +
