@@ -3,6 +3,31 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<script>
+// 카카오톡 안에서 열린 경우 폰의 기본 브라우저로 자동 이동 (홈 화면 추가·로그인 유지가 카카오톡 안에서는 어려움)
+(function () {
+  var ua = navigator.userAgent || "";
+  if (!/KAKAOTALK/i.test(ua)) return;
+  var tried = false; try { tried = sessionStorage.getItem("cmgKX") === "1"; } catch (e) {}
+  var url = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+  if (!tried) {
+    try { sessionStorage.setItem("cmgKX", "1"); } catch (e) {}
+    location.href = url;
+  }
+  // 자동 이동이 안 됐을 때를 위한 안내 + 버튼
+  document.addEventListener("DOMContentLoaded", function () {
+    setTimeout(function () {
+      if (document.hidden) return;
+      var b = document.createElement("div");
+      b.style.cssText = "position:fixed;left:8px;right:8px;bottom:12px;z-index:99999;background:#1a2e1a;color:#fff;border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:13px;box-shadow:0 4px 16px rgba(0,0,0,.3)";
+      b.innerHTML = '<span style="flex:1;line-height:1.4">카카오톡 안에서는 로그인 유지·홈 화면 추가가 잘 안 돼요.</span>' +
+        '<a href="' + url + '" style="background:#ffd54a;color:#222;font-weight:700;text-decoration:none;padding:8px 12px;border-radius:8px;white-space:nowrap">다른 브라우저로 열기</a>' +
+        '<span onclick="this.parentNode.remove()" style="padding:4px 6px;opacity:.7">✕</span>';
+      document.body.appendChild(b);
+    }, 1500);
+  });
+})();
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1433,7 +1458,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-11-30-o"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-11-30-p"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.

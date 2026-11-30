@@ -21,9 +21,18 @@
 <p><a id="go" href="./">자동으로 이동하지 않으면 여기를 눌러주세요</a></p>
 <script>
   // 카톡 미리보기는 이 페이지의 위 문구(og)를 읽고, 사람이 열면 본 앱(index.html)의 투표 화면으로 바로 이동합니다.
+  // 카카오톡 안에서 열렸으면 먼저 폰의 기본 브라우저로 넘깁니다(실패하면 1.8초 뒤 이 화면 그대로 이동).
   var target = "./" + location.search + location.hash;
   document.getElementById("go").href = target;
-  location.replace(target);
+  var inKakao = /KAKAOTALK/i.test(navigator.userAgent);
+  var tried = false; try { tried = sessionStorage.getItem("cmgKX") === "1"; } catch (e) {}
+  if (inKakao && !tried) {
+    try { sessionStorage.setItem("cmgKX", "1"); } catch (e) {}
+    location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+    setTimeout(function () { location.replace(target); }, 1800);
+  } else {
+    location.replace(target);
+  }
 </script>
 </body>
 </html>
