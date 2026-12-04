@@ -1465,7 +1465,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-01-d"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-04-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4428,8 +4428,11 @@ function votePick(id, idx) {
   }
   if (voteIsEnded(p)) { toast("종료된 투표입니다"); return; }
   // 실수로 눌러 바로 취소되는 것을 막기 위해, 이미 투표한 항목을 다시 누르면(=취소) 먼저 확인한다
+  // 투표할 때도, 취소할 때도 먼저 확인한다
   if (voteMine(p).indexOf(idx) >= 0) {
     if (!confirm("투표를 취소할까요?")) return;
+  } else {
+    if (!confirm("투표할까요?")) return;
   }
   // 연속으로 빠르게 눌러도 꼬이지 않도록, 토글 계산은 서버의 최신 내 투표를 기준으로 트랜잭션 안에서 한다
   voteSubmit(id, function(mine) {
