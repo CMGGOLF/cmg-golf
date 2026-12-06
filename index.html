@@ -1354,6 +1354,13 @@ body.kb-open #kbMenuBtn { display: block; }
       </button>
       <div id="memberListWrap" style="display:none; margin-top:8px;"><div class="empty-state" style="padding:12px 0"><p>펼치면 표시됩니다</p></div></div>
       <button class="btn btn-gray btn-sm" style="width:100%; margin-top:8px;" onclick="adminBackfillMemberPhones()">📞 전화번호 중복가입 인덱스 소급 생성</button>
+      <details style="margin-top:8px; border:1px dashed var(--border,#ccc); border-radius:10px; padding:8px 10px;">
+        <summary style="cursor:pointer; font-size:13px; font-weight:600;">🔀 이름 합치기 (잘못 등록된 이름 → 올바른 이름)</summary>
+        <div style="font-size:12px; color:var(--text-3); margin:8px 0; line-height:1.6;">잘못된 이름의 모든 기록(참가자 등록·출석·투표·팀편성·기본핸디·회원정보)을 올바른 이름으로 옮기고, 잘못된 이름은 삭제합니다. 실행 전에 옮길 내용을 보여 드립니다.</div>
+        <input id="nmOld" type="text" value="졍기철" placeholder="잘못된 이름 (삭제됨)" style="margin-bottom:6px;" autocomplete="off">
+        <input id="nmNew" type="text" value="정기철" placeholder="올바른 이름 (남음)" style="margin-bottom:6px;" autocomplete="off">
+        <button class="btn btn-gray btn-sm" style="width:100%;" onclick="nameMergeRun()">미리보기 후 합치기</button>
+      </details>
     </div>
     <div class="admin-section" id="handiStatsAdminSection">
       <div class="card-title">📊 회원별 평균 핸디 관리</div>
@@ -1465,7 +1472,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-04-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-06-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -3681,6 +3688,60 @@ function toggleMemberList() {
   if (icon) icon.textContent = open ? "▾" : "▴";
 }
 // 목록에서 바로 초기화(이름을 직접 입력할 필요 없음)
+// 문자열/객체 안의 이름을 통째로 바꾼다 (팀편성 데이터 등)
+function nmDeep(v, a, b) {
+  if (v === a) return b;
+  if (Array.isArray(v)) return v.map(function(x) { return nmDeep(x, a, b); });
+  if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function(k) { o[k] = nmDeep(v[k], a, b); }); return o; }
+  return v;
+}
+function nameMergeRun() {
+  if (!admin || adminRole === "sub") { toast("정관리자만 가능합니다"); return; }
+  if (!useFirebase) { toast("온라인 상태에서만 가능합니다"); return; }
+  var O = baseName(document.getElementById("nmOld").value), N = baseName(document.getElementById("nmNew").value);
+  if (!O || !N || O === N) { toast("잘못된 이름과 올바른 이름을 서로 다르게 입력하세요"); return; }
+  var g = function(p) { return db.ref(p).once("value").then(function(s) { return s.val(); }); };
+  Promise.all([g("rooms"), g("attendance/" + O), g("attendance/" + N), g("votes"), g("members/" + O), g("members/" + N), g("memberDefaultHandi/" + O), g("memberDefaultHandi/" + N), g("memberNames/" + O), g("memberNames/" + N)]).then(function(r) {
+    var rooms = r[0] || {}, attO = r[1] || {}, attN = r[2] || {}, votes = r[3] || {}, memO = r[4], memN = r[5], hdO = r[6], hdN = r[7];
+    var u = {}, log = [], keepNew = [];
+    // 방별 참가자·팀편성
+    Object.keys(rooms).forEach(function(rk) {
+      var room = rooms[rk] || {}, pl = room.players || {}, meta = room.meta || {}, did = false;
+      if (pl[O]) {
+        did = true;
+        if (pl[N]) { keepNew.push("방 [" + rk + "] 참가자: 이미 올바른 이름이 있어 그쪽 유지"); }
+        else { var obj = Object.assign({}, pl[O]); obj.name = N; u["rooms/" + rk + "/players/" + N] = obj; }
+        u["rooms/" + rk + "/players/" + O] = null;
+      }
+      if (room.teams && JSON.stringify(room.teams).indexOf(O) >= 0) { u["rooms/" + rk + "/teams"] = nmDeep(room.teams, O, N); did = true; }
+      if (room.teamNote && JSON.stringify(room.teamNote).indexOf(O) >= 0) { u["rooms/" + rk + "/teamNote"] = nmDeep(room.teamNote, O, N); }
+      if (meta.teamGrouped && meta.teamGrouped[O] !== undefined) { if (meta.teamGrouped[N] === undefined) u["rooms/" + rk + "/meta/teamGrouped/" + N] = meta.teamGrouped[O]; u["rooms/" + rk + "/meta/teamGrouped/" + O] = null; }
+      if (meta.voteRegd && meta.voteRegd[O] !== undefined) { if (meta.voteRegd[N] === undefined) u["rooms/" + rk + "/meta/voteRegd/" + N] = meta.voteRegd[O]; u["rooms/" + rk + "/meta/voteRegd/" + O] = null; }
+      if (did) log.push("방 [" + rk + "]");
+    });
+    // 출석
+    var attRooms = Object.keys(attO);
+    attRooms.forEach(function(rk) { if (attN[rk] === undefined) u["attendance/" + N + "/" + rk] = attO[rk]; });
+    if (attRooms.length) { u["attendance/" + O] = null; log.push("출석 " + attRooms.length + "건"); }
+    // 투표
+    var vc = 0;
+    Object.keys(votes).forEach(function(id) { var a = votes[id] && votes[id].ans; if (a && a[O]) { if (!a[N]) u["votes/" + id + "/ans/" + N] = a[O]; u["votes/" + id + "/ans/" + O] = null; vc++; } });
+    if (vc) log.push("투표 " + vc + "건");
+    // 기본 핸디
+    if (hdO !== null && hdO !== undefined) { if (hdN === null || hdN === undefined) u["memberDefaultHandi/" + N] = hdO; u["memberDefaultHandi/" + O] = null; log.push("기본 핸디"); }
+    // 회원 계정
+    if (memO) {
+      var ph = memO.phone ? String(memO.phone).replace(/[^0-9]/g, "") : "";
+      if (memN) { u["members/" + O] = null; keepNew.push("회원 계정: 올바른 이름 계정이 이미 있어 그쪽 유지(잘못된 이름 계정은 삭제)"); if (ph) u["memberPhones/" + ph] = null; }
+      else { u["members/" + N] = memO; u["members/" + O] = null; u["memberNames/" + N] = true; if (ph) u["memberPhones/" + ph] = N; }
+      u["memberNames/" + O] = null; log.push("회원 계정");
+    } else if (r[8]) { u["memberNames/" + O] = null; }
+    if (!Object.keys(u).length) { alert("[" + O + "] 이름으로 된 기록을 찾지 못했습니다.\n이름을 정확히 입력했는지 확인하세요."); return; }
+    var msg = "「" + O + "」 → 「" + N + "」 으로 옮기고, 「" + O + "」는 삭제합니다.\n\n옮길 항목:\n- " + log.join("\n- ") + (keepNew.length ? "\n\n참고:\n- " + keepNew.join("\n- ") : "") + "\n\n실행할까요? (되돌릴 수 없습니다)";
+    if (!confirm(msg)) return;
+    return db.ref().update(u).then(function() { toast("✅ 이름 합치기 완료"); alert("완료했습니다. 화면을 새로고침해서 확인하세요."); });
+  }).catch(function(e) { alert("실패: " + ((e && (e.code || e.message)) || e)); });
+}
 function adminBackfillMemberPhones() {
   if (!admin) { toast("관리자만 가능합니다"); return; }
   if (!useFirebase) { toast("온라인 상태에서만 가능합니다"); return; }
