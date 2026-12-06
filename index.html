@@ -1472,7 +1472,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-06-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-06-b"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -3701,41 +3701,53 @@ function nameMergeRun() {
   var O = baseName(document.getElementById("nmOld").value), N = baseName(document.getElementById("nmNew").value);
   if (!O || !N || O === N) { toast("잘못된 이름과 올바른 이름을 서로 다르게 입력하세요"); return; }
   var g = function(p) { return db.ref(p).once("value").then(function(s) { return s.val(); }); };
-  Promise.all([g("rooms"), g("attendance/" + O), g("attendance/" + N), g("votes"), g("members/" + O), g("members/" + N), g("memberDefaultHandi/" + O), g("memberDefaultHandi/" + N), g("memberNames/" + O), g("memberNames/" + N)]).then(function(r) {
-    var rooms = r[0] || {}, attO = r[1] || {}, attN = r[2] || {}, votes = r[3] || {}, memO = r[4], memN = r[5], hdO = r[6], hdN = r[7];
+  // 눈에 안 보이는 문자 차이로 저장된 같은 이름(변형)도 함께 찾는다
+  var keysOf = function(obj, nm) { return Object.keys(obj || {}).filter(function(k) { return baseName(k) === nm; }); };
+  Promise.all([g("rooms"), g("attendance"), g("votes"), g("members"), g("memberDefaultHandi"), g("memberNames")]).then(function(r) {
+    var rooms = r[0] || {}, att = r[1] || {}, votes = r[2] || {}, members = r[3] || {}, hd = r[4] || {}, mn = r[5] || {};
     var u = {}, log = [], keepNew = [];
-    // 방별 참가자·팀편성
+    // 방별 참가자·팀편성 (핸디 관리의 평균·기록은 이 참가자 기록에서 계산되므로 함께 옮겨짐)
     Object.keys(rooms).forEach(function(rk) {
       var room = rooms[rk] || {}, pl = room.players || {}, meta = room.meta || {}, did = false;
-      if (pl[O]) {
+      var oks = keysOf(pl, O), nk = keysOf(pl, N)[0];
+      if (oks.length) {
         did = true;
-        if (pl[N]) { keepNew.push("방 [" + rk + "] 참가자: 이미 올바른 이름이 있어 그쪽 유지"); }
-        else { var obj = Object.assign({}, pl[O]); obj.name = N; u["rooms/" + rk + "/players/" + N] = obj; }
-        u["rooms/" + rk + "/players/" + O] = null;
+        if (nk) { keepNew.push("방 [" + rk + "] 참가자: 이미 올바른 이름이 있어 그쪽 유지"); }
+        else { var obj = Object.assign({}, pl[oks[0]]); obj.name = N; u["rooms/" + rk + "/players/" + N] = obj; }
+        oks.forEach(function(k) { u["rooms/" + rk + "/players/" + k] = null; });
       }
-      if (room.teams && JSON.stringify(room.teams).indexOf(O) >= 0) { u["rooms/" + rk + "/teams"] = nmDeep(room.teams, O, N); did = true; }
-      if (room.teamNote && JSON.stringify(room.teamNote).indexOf(O) >= 0) { u["rooms/" + rk + "/teamNote"] = nmDeep(room.teamNote, O, N); }
-      if (meta.teamGrouped && meta.teamGrouped[O] !== undefined) { if (meta.teamGrouped[N] === undefined) u["rooms/" + rk + "/meta/teamGrouped/" + N] = meta.teamGrouped[O]; u["rooms/" + rk + "/meta/teamGrouped/" + O] = null; }
-      if (meta.voteRegd && meta.voteRegd[O] !== undefined) { if (meta.voteRegd[N] === undefined) u["rooms/" + rk + "/meta/voteRegd/" + N] = meta.voteRegd[O]; u["rooms/" + rk + "/meta/voteRegd/" + O] = null; }
-      if (did) log.push("방 [" + rk + "]");
+      var tj = room.teams ? JSON.stringify(room.teams) : "";
+      if (tj) { var t2 = room.teams; oks.concat([O]).forEach(function(k) { t2 = nmDeep(t2, k, N); }); if (JSON.stringify(t2) !== tj) { u["rooms/" + rk + "/teams"] = t2; did = true; } }
+      if (room.teamNote) { var n2 = room.teamNote; oks.concat([O]).forEach(function(k) { n2 = nmDeep(n2, k, N); }); if (JSON.stringify(n2) !== JSON.stringify(room.teamNote)) u["rooms/" + rk + "/teamNote"] = n2; }
+      ["teamGrouped", "voteRegd"].forEach(function(f) {
+        var m = meta[f]; if (!m) return;
+        var ks = keysOf(m, O); if (!ks.length) return;
+        if (keysOf(m, N).length === 0) u["rooms/" + rk + "/meta/" + f + "/" + N] = m[ks[0]];
+        ks.forEach(function(k) { u["rooms/" + rk + "/meta/" + f + "/" + k] = null; });
+      });
+      if (did) log.push("방 [" + rk + "] 참가자/팀편성");
     });
     // 출석
-    var attRooms = Object.keys(attO);
-    attRooms.forEach(function(rk) { if (attN[rk] === undefined) u["attendance/" + N + "/" + rk] = attO[rk]; });
-    if (attRooms.length) { u["attendance/" + O] = null; log.push("출석 " + attRooms.length + "건"); }
+    var attOk = keysOf(att, O), attNk = keysOf(att, N)[0], attN = attNk ? att[attNk] : {}, ac = 0;
+    attOk.forEach(function(k) { Object.keys(att[k] || {}).forEach(function(rk) { ac++; if (!attN || attN[rk] === undefined) u["attendance/" + N + "/" + rk] = att[k][rk]; }); u["attendance/" + k] = null; });
+    if (ac) log.push("출석 " + ac + "건");
     // 투표
     var vc = 0;
-    Object.keys(votes).forEach(function(id) { var a = votes[id] && votes[id].ans; if (a && a[O]) { if (!a[N]) u["votes/" + id + "/ans/" + N] = a[O]; u["votes/" + id + "/ans/" + O] = null; vc++; } });
+    Object.keys(votes).forEach(function(id) { var a = votes[id] && votes[id].ans; if (!a) return; var ks = keysOf(a, O); if (!ks.length) return; if (!keysOf(a, N).length) u["votes/" + id + "/ans/" + N] = a[ks[0]]; ks.forEach(function(k) { u["votes/" + id + "/ans/" + k] = null; }); vc++; });
     if (vc) log.push("투표 " + vc + "건");
-    // 기본 핸디
-    if (hdO !== null && hdO !== undefined) { if (hdN === null || hdN === undefined) u["memberDefaultHandi/" + N] = hdO; u["memberDefaultHandi/" + O] = null; log.push("기본 핸디"); }
+    // 기본 핸디 (회원 핸디 관리에서 반영한 값)
+    var hk = keysOf(hd, O);
+    if (hk.length) { if (!keysOf(hd, N).length) u["memberDefaultHandi/" + N] = hd[hk[0]]; hk.forEach(function(k) { u["memberDefaultHandi/" + k] = null; }); log.push("기본 핸디"); }
     // 회원 계정
-    if (memO) {
-      var ph = memO.phone ? String(memO.phone).replace(/[^0-9]/g, "") : "";
-      if (memN) { u["members/" + O] = null; keepNew.push("회원 계정: 올바른 이름 계정이 이미 있어 그쪽 유지(잘못된 이름 계정은 삭제)"); if (ph) u["memberPhones/" + ph] = null; }
-      else { u["members/" + N] = memO; u["members/" + O] = null; u["memberNames/" + N] = true; if (ph) u["memberPhones/" + ph] = N; }
-      u["memberNames/" + O] = null; log.push("회원 계정");
-    } else if (r[8]) { u["memberNames/" + O] = null; }
+    var mk = keysOf(members, O), mnk = keysOf(mn, O);
+    if (mk.length) {
+      var memO = members[mk[0]], ph = memO && memO.phone ? String(memO.phone).replace(/[^0-9]/g, "") : "";
+      if (keysOf(members, N).length) { keepNew.push("회원 계정: 올바른 이름 계정이 이미 있어 그쪽 유지(잘못된 이름 계정은 삭제)"); if (ph) u["memberPhones/" + ph] = null; }
+      else { u["members/" + N] = memO; u["memberNames/" + N] = true; if (ph) u["memberPhones/" + ph] = N; }
+      mk.forEach(function(k) { u["members/" + k] = null; });
+      log.push("회원 계정");
+    }
+    mnk.forEach(function(k) { u["memberNames/" + k] = null; });
     if (!Object.keys(u).length) { alert("[" + O + "] 이름으로 된 기록을 찾지 못했습니다.\n이름을 정확히 입력했는지 확인하세요."); return; }
     var msg = "「" + O + "」 → 「" + N + "」 으로 옮기고, 「" + O + "」는 삭제합니다.\n\n옮길 항목:\n- " + log.join("\n- ") + (keepNew.length ? "\n\n참고:\n- " + keepNew.join("\n- ") : "") + "\n\n실행할까요? (되돌릴 수 없습니다)";
     if (!confirm(msg)) return;
