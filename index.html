@@ -1111,6 +1111,7 @@ body.kb-open #kbMenuBtn { display: block; }
     <div id="tgBody"></div>
     <datalist id="tgNames"></datalist>
     <div id="tgAdminBar" style="display:none;">
+      <button class="btn btn-gold btn-sm" style="width:100%; margin-bottom:8px;" onclick="tgAutoForm()">🔀 팀경기 자동편성</button>
       <button class="btn btn-gold btn-sm" style="width:100%; margin-bottom:8px;" onclick="tgImportTeams()">📥 팀편성 결과 가져오기</button>
       <button class="btn btn-gray btn-sm" id="tgAddBtn" style="width:100%; margin-bottom:8px;" onclick="tgAddTeam()">＋ 팀 추가</button>
       <button class="btn btn-green" style="width:100%; margin-bottom:8px;" onclick="tgSave()">💾 저장</button>
@@ -1516,7 +1517,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-21-b"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-22-d"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -1630,7 +1631,7 @@ function validateHandi(el) {
   if (val === "" || val === "-") { errEl.style.display = "none"; el.classList.remove("input-error"); return; }
   var num = parseFloat(val);
   if (isNaN(num)) { errEl.style.display = "none"; el.classList.remove("input-error"); return; }
-  if (num > 12) {
+  if (num > 12 && !admin) { // 운영자는 12를 넘는 핸디도 입력·수정할 수 있다
     el.classList.add("input-error");
     errEl.style.display = "block";
   } else {
@@ -1643,7 +1644,7 @@ function checkHandiValid() {
   if (val === "" || val === "-") return true;
   var num = parseFloat(val);
   if (isNaN(num)) return true;
-  if (num > 12) {
+  if (num > 12 && !admin) {
     toast("⚠ 핸디캡은 최대 12까지만 입력 가능합니다");
     document.getElementById("pHandi").focus();
     return false;
@@ -2408,6 +2409,15 @@ function tgEsc(v) { return String(v == null ? "" : v).replace(/[&<>"]/g, functio
 function tgSyncFromServer(d) {
   teamGameData = { published: !!(d && d.published), teams: (d && Array.isArray(d.teams)) ? d.teams : [] };
   if (!tgDirty) tgDraft = { teams: teamGameData.teams.map(tgNormalize) };
+  else if (tgDraft) { // 운영자가 편집 중이어도, 회원이 본인 줄에 새로 입력한 핸디·친타수는 초안의 빈 칸에 채워 넣는다
+    teamGameData.teams.forEach(function(st, ti) {
+      var dt = tgDraft.teams[ti]; if (!dt || !st || !Array.isArray(st.m)) return;
+      st.m.forEach(function(sx, mi) {
+        var dx = dt.m[mi]; if (!dx || !sx || String(dx.n || "").trim() !== String(sx.n || "").trim()) return;
+        ["h", "s"].forEach(function(f) { if (String(dx[f]) === "" && sx[f] !== "" && sx[f] !== undefined && sx[f] !== null) dx[f] = sx[f]; });
+      });
+    });
+  }
 }
 function tgRender() {
   var body = document.getElementById("tgBody"), bar = document.getElementById("tgAdminBar"), note = document.getElementById("tgNote");
@@ -2439,14 +2449,58 @@ function tgRender() {
     return;
   }
   bar.style.display = "none";
-  var teams = teamGameData.teams.map(tgNormalize).filter(function(t) { return tgCalc(t).count > 0; });
+  var me = loggedInMemberName ? baseName(loggedInMemberName) : null;
+  var teams = teamGameData.teams.map(function(t, ti) { return { t: tgNormalize(t), ti: ti }; }).filter(function(o) { return tgCalc(o.t).count > 0; });
   note.style.display = "";
-  note.textContent = "팀 구성과 팀핸디입니다. 경기 결과는 순위 메뉴의 「팀경기」에서 공개 후 확인할 수 있습니다.";
-  body.innerHTML = teams.length ? teams.map(function(t) {
-    var c = tgCalc(t);
-    return '<div class="tg-card"><div style="font-weight:800; margin-bottom:4px;">' + tgEsc(t.name) + ' <span style="font-weight:600; color:var(--text-3); font-size:12px;">팀핸디 ' + c.handi + '</span></div>' +
-      '<div class="tg-mem">' + t.m.filter(function(x) { return String(x.n).trim() !== ""; }).map(function(x) { return tgEsc(x.n) + ' (' + (tgNum(x.h) === null ? "-" : tgNum(x.h)) + ')'; }).join(" · ") + '</div></div>';
+  var hasMine = false;
+  body.innerHTML = teams.length ? teams.map(function(o) {
+    var t = o.t, ti = o.ti, c = tgCalc(t), rows = "";
+    t.m.forEach(function(x, mi) {
+      if (String(x.n).trim() === "") return;
+      var h = tgNum(x.h), sc = tgNum(x.s);
+      if (me && baseName(x.n) === me) {
+        hasMine = true;
+        var hCell = h === null ? '<input type="text" inputmode="decimal" placeholder="핸디" autocomplete="off" style="flex:1 1 0; width:0; min-width:0;" id="tgmh-' + ti + '-' + mi + '">' : '<span style="flex:1 1 0;">핸디 ' + h + '</span>';
+        var sCell = sc === null ? '<input type="text" inputmode="decimal" placeholder="친타수" autocomplete="off" style="flex:1 1 0; width:0; min-width:0;" id="tgms-' + ti + '-' + mi + '">' : '<span style="flex:1 1 0;">친타수 ' + sc + '</span>';
+        var btn = (h === null || sc === null) ? '<button class="btn btn-green btn-sm" style="width:100%; margin-top:6px;" onclick="tgMineSave(' + ti + ',' + mi + ')">저장</button>' : '<div style="color:var(--text-3); font-size:12px; margin-top:4px;">입력 완료</div>';
+        rows += '<div style="margin-top:6px; padding:8px; border:1.5px solid var(--green); border-radius:8px;"><div style="font-weight:700; margin-bottom:6px;">' + tgEsc(x.n) + ' (나)</div>' +
+          '<div style="display:flex; gap:6px; align-items:center;">' + hCell + sCell + '</div>' + btn + '</div>';
+      } else {
+        rows += '<div style="margin-top:3px; font-size:13px;">' + tgEsc(x.n) + ' (' + (h === null ? "-" : h) + ')</div>';
+      }
+    });
+    return '<div class="tg-card"><div style="font-weight:800; margin-bottom:4px;">' + tgEsc(t.name) + ' <span style="font-weight:600; color:var(--text-3); font-size:12px;">팀핸디 ' + c.handi + '</span></div>' + rows + '</div>';
   }).join("") : '<div class="empty-state"><div class="big">🤝</div><p>아직 팀이 구성되지 않았습니다</p></div>';
+  note.textContent = "팀 구성과 팀핸디입니다." + (hasMine ? " 내 줄의 빈 칸(핸디·친타수)은 직접 입력할 수 있습니다. 저장하면 본인은 수정할 수 없고, 고칠 일이 있으면 운영자에게 요청하세요." : "") + " 경기 결과는 순위 메뉴의 「팀경기」에서 공개 후 확인할 수 있습니다.";
+}
+// 회원 본인 줄의 빈 핸디·친타수만 저장 (이미 값이 있으면 덮어쓰지 않음)
+function tgMineSave(ti, mi) {
+  if (!loggedInMemberName) { toast("로그인 후 입력할 수 있습니다"); return; }
+  if (!useFirebase || !currentRoom) { toast("방에 입장한 온라인 상태에서만 가능합니다"); return; }
+  var t = teamGameData.teams[ti], x = t && t.m && t.m[mi];
+  if (!x || baseName(x.n) !== baseName(loggedInMemberName)) { toast("본인 줄만 입력할 수 있습니다"); return; }
+  var out = {}, bad = false;
+  [["h", "tgmh-", "핸디"], ["s", "tgms-", "친타수"]].forEach(function(f) {
+    var el = document.getElementById(f[1] + ti + "-" + mi); if (!el) return;
+    var raw = el.value.trim(); if (raw === "") return;
+    var n = tgNum(raw); if (n === null) { bad = true; toast("⚠ " + f[2] + "는 숫자로 입력해주세요"); return; }
+    out[f[0]] = n;
+  });
+  if (bad) return;
+  var keys = Object.keys(out);
+  if (!keys.length) { toast("입력한 값이 없습니다"); return; }
+  if (!confirm("입력한 값을 저장할까요?\n" + keys.map(function(k) { return (k === "h" ? "핸디 " : "친타수 ") + out[k]; }).join(", ") + "\n저장 후에는 본인이 수정할 수 없습니다.")) return;
+  var done = 0;
+  keys.forEach(function(k) {
+    db.ref("rooms/" + currentRoom + "/teamGame/teams/" + ti + "/m/" + mi + "/" + k).transaction(function(cur) {
+      return (cur === null || cur === undefined || cur === "") ? out[k] : undefined; // 이미 값이 있으면 그대로 둔다
+    }, function(err, committed) {
+      done++;
+      if (err) toast("⚠ 저장 실패: " + (err.code || err.message || "연결 확인"));
+      else if (!committed) toast("이미 입력된 값이 있어 저장하지 않았습니다");
+      else if (done === keys.length) toast("✅ 저장되었습니다");
+    });
+  });
 }
 function tgSumUpdate(ti) {
   var el = document.getElementById("tgsum-" + ti); if (!el || !tgDraft.teams[ti]) return;
@@ -2465,6 +2519,234 @@ function tgNameDone(ti, mi) {
   var p = (localData || {})[nm]; if (!p || p.handi === undefined || p.handi === "") return;
   x.h = p.handi; var el = document.getElementById("tgh-" + ti + "-" + mi); if (el) el.value = p.handi;
   tgDirty = true; tgSumUpdate(ti);
+}
+// 팀경기 전용 자동편성: 팀편성과 같은 규칙(핸디 평준화·여자 분산·이름 뒤 숫자 묶음·같은 팀 금지 조합)을 쓰되
+// "직전 게임 파트너 회피"만 쓰지 않는다(체크한 사람 묶음은 그대로 적용). 팀편성 탭의 결과는 건드리지 않는다.
+function tgAutoForm() {
+  if (!admin) { toast("관리자만 가능합니다"); return; }
+  var players = Object.values(localData || {}).filter(function(p) { return p && p.name; });
+  if (!players.length) { toast("참가자가 없습니다"); return; }
+  if (players.length > TG_MAX_TEAMS * TG_TEAM_SIZE) { toast("참가자가 " + players.length + "명입니다. 팀경기는 최대 " + (TG_MAX_TEAMS * TG_TEAM_SIZE) + "명(10팀×4명)까지입니다"); return; }
+  if (!tgDraft) tgDraft = { teams: teamGameData.teams.map(tgNormalize) };
+  var hasData = tgDraft.teams.some(function(t) { return t.m.some(function(x) { return String(x.n || "").trim() || String(x.s).trim() !== ""; }); });
+  if (hasData && !confirm("팀경기에 이미 입력된 내용(이름·친타수)이 있습니다.\n자동편성하면 덮어씁니다. (저장 전까지는 되돌릴 수 있습니다)\n계속할까요?")) return;
+  var selectedTeamSize = TG_TEAM_SIZE;
+  if (teamGroupedDirty) { toast("체크 저장 중입니다. 잠시 후 다시 눌러주세요."); return; }
+  var chkN = players.filter(function(p) { return teamGrouped[p.name]; }).length; // 체크한 사람들은 팀편성과 똑같이 한 팀으로 묶는다(전역 teamGrouped 사용)
+  var prevPartnerMap = {};   // 직전 게임 파트너 회피는 팀경기 자동편성에서 사용하지 않음
+  function countPrevPartnersInTeam(player, team) {
+    var s = prevPartnerMap[player.name];
+    if (!s) return 0;
+    var c = 0;
+    team.forEach(function(p) { if (s[p.name]) c++; });
+    return c;
+  }
+
+  var females = players.filter(function(p) { return p.gender === 'female'; });
+  var males   = players.filter(function(p) { return p.gender !== 'female'; });
+  var total   = players.length;
+  var teamCount = Math.max(1, Math.ceil(total / selectedTeamSize));
+
+  var sortDesc = function(arr) {
+    return arr.slice().sort(function(a, b) { return Number(b.handi) - Number(a.handi); });
+  };
+  var countFemales = function(team) {
+    var c = 0;
+    for (var k = 0; k < team.length; k++) { if (team[k].gender === 'female') c++; }
+    return c;
+  };
+
+  var teams = [];
+  var teamHandiSum = [];
+  for (var i = 0; i < teamCount; i++) { teams.push([]); teamHandiSum.push(0); }
+
+  // 0) 이름 뒤 숫자가 같은 참가자는 무조건 한 팀으로 묶기 (예: 홍길동1, 김철수1 → 같은 조)
+  function trailingNum(nm) {
+    var m = String(nm == null ? "" : nm).match(/(\d+)\s*$/);
+    return m ? m[1] : null;
+  }
+  var groupMap = {};
+  for (var gi = 0; gi < players.length; gi++) {
+    var key = trailingNum(players[gi].name);
+    if (key === null) continue;
+    (groupMap[key] = groupMap[key] || []).push(players[gi]);
+  }
+  var forcedGroups = [];      // 같은 숫자가 2명 이상인 묶음
+  var groupedNames = {};
+  var groupKeys = [];
+  Object.keys(groupMap).forEach(function(k) {
+    if (groupMap[k].length >= 2) {
+      forcedGroups.push(groupMap[k]);
+      groupKeys.push(k);
+      groupMap[k].forEach(function(p) { groupedNames[p.name] = true; });
+    }
+  });
+  // 0-2) 참가자 관리에서 체크한 사람들도 하나의 팀으로 강제 묶기 (2명 이상 체크했을 때만)
+  //      이 조는 핸디밸런스와 무관하게 "첫 조·마지막 조를 제외한 조" 중 무작위로 배정한다.
+  var checkedGroup = players.filter(function(p) { return teamGrouped[p.name] && !groupedNames[p.name]; });
+  var hasCheckedGroup = checkedGroup.length >= 2;
+  if (hasCheckedGroup) {
+    checkedGroup.forEach(function(p) { groupedNames[p.name] = true; });
+  }
+  var overflow = false;
+  // 인원이 많은 묶음부터 배치 (자리 확보가 쉬울 때 먼저) — 묶음 전체를 핸디합 낮은 팀에
+  forcedGroups.sort(function(a, b) { return b.length - a.length; });
+  forcedGroups.forEach(function(grp) {
+    var bestIdx = -1;
+    for (var t = 0; t < teamCount; t++) {
+      if (teams[t].length + grp.length <= selectedTeamSize) {
+        if (bestIdx === -1 || teamHandiSum[t] < teamHandiSum[bestIdx]) bestIdx = t;
+      }
+    }
+    if (bestIdx === -1) { // 정원 안에 다 못 들어가면 핸디합 가장 낮은 팀에 강제(정원 초과) 배치
+      overflow = true;
+      for (var t2 = 0; t2 < teamCount; t2++) {
+        if (bestIdx === -1 || teamHandiSum[t2] < teamHandiSum[bestIdx]) bestIdx = t2;
+      }
+    }
+    grp.forEach(function(p) { teams[bestIdx].push(p); teamHandiSum[bestIdx] += Number(p.handi); });
+  });
+
+  // 체크박스로 묶은 조는 핸디밸런스 상관없이 "첫 조와 마지막 조를 제외한" 조 중에서 무작위로 배정
+  // (예: 5개조 → 2·3·4조 중 무작위, 3개조 → 2조). 자리가 있는 조를 우선 고르고, 없으면 인원이 가장 적은 중간 조.
+  var checkedGroupCenterIndex = -1;
+  var checkedGroupNoMiddle = false;
+  if (hasCheckedGroup) {
+    var middleIdxs = [];
+    for (var mi0 = 1; mi0 <= teamCount - 2; mi0++) middleIdxs.push(mi0);
+    var pool = middleIdxs;
+    if (!pool.length) { // 조가 1~2개뿐이라 "중간 조"가 없는 경우 → 어느 조든 허용
+      checkedGroupNoMiddle = true;
+      pool = [];
+      for (var ai = 0; ai < teamCount; ai++) pool.push(ai);
+    }
+    var roomy = pool.filter(function(ix) { return teams[ix].length + checkedGroup.length <= selectedTeamSize; });
+    var targetIdx;
+    if (roomy.length) {
+      targetIdx = roomy[Math.floor(Math.random() * roomy.length)];
+    } else {
+      // 자리가 있는 조가 없으면 가장 인원이 적은 조(동률이면 무작위)에 정원 초과로 배치
+      var minLen = Math.min.apply(null, pool.map(function(ix) { return teams[ix].length; }));
+      var fewest = pool.filter(function(ix) { return teams[ix].length === minLen; });
+      targetIdx = fewest[Math.floor(Math.random() * fewest.length)];
+      overflow = true;
+    }
+    checkedGroupCenterIndex = targetIdx;
+    checkedGroup.forEach(function(p) { teams[targetIdx].push(p); teamHandiSum[targetIdx] += Number(p.handi); });
+  }
+
+  // 묶이지 않은 나머지 참가자만 따로 배분
+  var singles = players.filter(function(p) { return !groupedNames[p.name]; });
+
+  // 1) 나머지 여자: 팀 간 최대한 균등 분배 (여자 수 적은 팀 우선 → 핸디합 낮은 팀)
+  var femalesSorted = sortDesc(singles.filter(function(p) { return p.gender === 'female'; }));
+  for (var fi = 0; fi < femalesSorted.length; fi++) {
+    var bestIdx = -1, bestPartners = Infinity, bestFCount = Infinity, bestHandi = Infinity;
+    for (var ti0 = 0; ti0 < teamCount; ti0++) {
+      if (teams[ti0].length >= selectedTeamSize) continue; // 정원이 찬 팀 제외
+      if (conflictsWithTeam(femalesSorted[fi], teams[ti0])) continue; // 같은 팀 금지 조합 제외
+      var partners0 = countPrevPartnersInTeam(femalesSorted[fi], teams[ti0]);
+      var fCount = countFemales(teams[ti0]);
+      var handi0 = teamHandiSum[ti0];
+      var better = (partners0 < bestPartners) ||
+        (partners0 === bestPartners && (fCount < bestFCount ||
+          (fCount === bestFCount && handi0 < bestHandi)));
+      if (bestIdx === -1 || better) { bestIdx = ti0; bestPartners = partners0; bestFCount = fCount; bestHandi = handi0; }
+    }
+    if (bestIdx === -1) { for (var tf = 0; tf < teamCount; tf++) { if (bestIdx === -1 || teamHandiSum[tf] < teamHandiSum[bestIdx]) bestIdx = tf; } }
+    teams[bestIdx].push(femalesSorted[fi]); teamHandiSum[bestIdx] += Number(femalesSorted[fi].handi);
+  }
+
+  // 2) 나머지 남자: 핸디합 가장 낮은 팀부터 순서대로 채우기
+  var malesSorted = sortDesc(singles.filter(function(p) { return p.gender !== 'female'; }));
+  for (var mi2 = 0; mi2 < malesSorted.length; mi2++) {
+    var minIdx2 = -1, minPartners2 = Infinity, minHandi2 = Infinity;
+    for (var ti = 0; ti < teamCount; ti++) {
+      if (teams[ti].length >= selectedTeamSize) continue;
+      if (conflictsWithTeam(malesSorted[mi2], teams[ti])) continue; // 같은 팀 금지 조합 제외
+      var partners2 = countPrevPartnersInTeam(malesSorted[mi2], teams[ti]);
+      var handi2 = teamHandiSum[ti];
+      var better2 = (partners2 < minPartners2) || (partners2 === minPartners2 && handi2 < minHandi2);
+      if (minIdx2 === -1 || better2) { minIdx2 = ti; minPartners2 = partners2; minHandi2 = handi2; }
+    }
+    if (minIdx2 === -1) { for (var tm = 0; tm < teamCount; tm++) { if (minIdx2 === -1 || teamHandiSum[tm] < teamHandiSum[minIdx2]) minIdx2 = tm; } }
+    teams[minIdx2].push(malesSorted[mi2]); teamHandiSum[minIdx2] += Number(malesSorted[mi2].handi);
+  }
+
+  // 같은 팀 금지 조합 최종 보정: 한 팀에 같이 들어갔다면 한 명을 다른 팀 사람과 맞바꾼다 (묶음 조에 속한 사람은 제외)
+  var sepMsgs = [];
+  for (var sp = 0; sp < teams.length; sp++) {
+    var guard = 0;
+    while (guard++ < 10) {
+      var pa = null, pb = null;
+      for (var x1 = 0; x1 < teams[sp].length && !pa; x1++) for (var x2 = x1 + 1; x2 < teams[sp].length; x2++) {
+        if (isConflictPair(teams[sp][x1], teams[sp][x2])) { pa = teams[sp][x1]; pb = teams[sp][x2]; break; }
+      }
+      if (!pa) break;
+      var movers = [pa, pb].filter(function(m) { return !groupedNames[m.name]; });
+      var best = null;
+      movers.forEach(function(m) {
+        for (var ot = 0; ot < teams.length; ot++) {
+          if (ot === sp) continue;
+          for (var oi = 0; oi < teams[ot].length; oi++) {
+            var c = teams[ot][oi];
+            if (groupedNames[c.name]) continue;
+            var restA = teams[sp].filter(function(z) { return z !== m; });
+            var restB = teams[ot].filter(function(z) { return z !== c; });
+            if (conflictsWithTeam(c, restA) || conflictsWithTeam(m, restB)) continue;
+            var diff = Math.abs(Number(m.handi) - Number(c.handi));
+            var score = (m.gender === c.gender ? 0 : 1000) + diff;
+            if (!best || score < best.score) best = { m: m, c: c, ot: ot, oi: oi, score: score };
+          }
+        }
+      });
+      if (!best) { sepMsgs.push("⚠ " + pa.name + " · " + pb.name + " 님을 서로 다른 팀으로 나누지 못했습니다 (묶음 조 때문). 수동으로 조정해 주세요."); break; }
+      var mi = teams[sp].indexOf(best.m);
+      teams[sp][mi] = best.c; teams[best.ot][best.oi] = best.m;
+      sepMsgs.push(pa.name + " · " + pb.name + " 님은 같은 팀이 되지 않도록 " + best.m.name + " ↔ " + best.c.name + " 자리를 바꿨습니다.");
+    }
+  }
+
+  // 안내 메시지 (여자 부족 / 묶음 / 정원 초과 / 직전 게임 재편성 회피 결과)
+  var warnMsgs = [];
+  if (Object.keys(prevPartnerMap).length) {
+    var repeatPairs = 0;
+    teams.forEach(function(team) {
+      for (var i = 0; i < team.length; i++) {
+        for (var j = i + 1; j < team.length; j++) {
+          if (prevPartnerMap[team[i].name] && prevPartnerMap[team[i].name][team[j].name]) repeatPairs++;
+        }
+      }
+    });
+    if (repeatPairs > 0) {
+      warnMsgs.push("직전 2게임과 같은 팀 조합이 " + repeatPairs + "건 남았습니다 (인원 제약상 완전히 피하지 못함).");
+    }
+  }
+  if (females.length < teamCount) {
+    warnMsgs.push("여자 참가자(" + females.length + "명)가 팀 수(" + teamCount + "팀)보다 적어 일부 팀에 여자가 없을 수 있습니다.");
+  }
+  if (groupKeys.length) {
+    warnMsgs.push("이름 뒤 숫자가 같은 참가자(" + groupKeys.sort(function(a,b){return Number(a)-Number(b);}).map(function(k){return k+"번";}).join(", ") + ")는 같은 조로 묶었습니다.");
+  }
+  if (hasCheckedGroup) {
+    warnMsgs.push("체크 표시한 " + checkedGroup.length + "명(" + checkedGroup.map(function(p){return p.name;}).join(", ") + ")은 " + (checkedGroupCenterIndex + 1) + "조로 묶었습니다 (첫 조·마지막 조를 제외하고 무작위 배정)." + (checkedGroupNoMiddle ? " ※ 조가 2개 이하라 첫·마지막 조 제외가 불가능해 일반 무작위로 배정했습니다." : ""));
+  }
+  sepMsgs.forEach(function(m) { warnMsgs.push(m); });
+  if (overflow) {
+    warnMsgs.push("묶음 인원이 많아 일부 조가 선택한 팀당 인원(" + selectedTeamSize + "명)을 초과했습니다.");
+  }
+  if (teams.some(function(tm) { return tm.length > TG_TEAM_SIZE; })) {
+    toast("묶음(이름 뒤 숫자 또는 체크한 사람)이 " + TG_TEAM_SIZE + "명을 넘어 편성하지 못했습니다. 묶음 인원을 " + TG_TEAM_SIZE + "명 이하로 줄여주세요");
+    return;
+  }
+  tgDraft = { teams: teams.map(function(tm, i) {
+    var t = tgBlankTeam(i);
+    tm.forEach(function(p, k) { t.m[k] = { n: p.name || "", h: (p.handi === undefined || p.handi === null) ? "" : p.handi, s: "" }; });
+    return t;
+  }) };
+  tgDirty = true; tgRender();
+  var st = document.getElementById("tgPubState"); if (st) st.textContent += " · ⚠ 저장하지 않은 변경이 있습니다";
+  toast("🔀 " + teams.length + "개 팀으로 자동편성했습니다. 확인 후 💾 저장을 눌러주세요" + (warnMsgs.length ? " (" + warnMsgs[0].replace(/^⚠\s*/, "") + ")" : ""));
 }
 // 팀편성 탭의 결과(currentTeams)를 팀경기 초안으로 복사한다. 원본 팀편성은 바꾸지 않고, 저장 버튼을 눌러야 반영된다.
 function tgImportTeams() {
@@ -2570,7 +2852,7 @@ function listenRoom() {
     localData = room.players || {};
     tgSyncFromServer(room.teamGame);
     tgRenderRank();
-    if (document.getElementById("roomTeam").style.display !== "none" && !(admin && document.activeElement && document.activeElement.closest && document.activeElement.closest("#tgBody"))) tgRender();
+    if (document.getElementById("roomTeam").style.display !== "none" && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#tgBody"))) tgRender();
     updateAutoPublishButton();
     renderRank();
     renderParticipantList();
