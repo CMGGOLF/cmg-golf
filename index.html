@@ -1517,7 +1517,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-22-d"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-25-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -2386,12 +2386,28 @@ function tgNormalize(t) { // 서버/초안 데이터를 항상 같은 모양(팀
   return out;
 }
 // 한 팀 계산: 팀핸디, 팀 친타수(4명 모두 입력됐을 때만), 넷
+// 참가자 등록(localData)에서 이름으로 사람 찾기 (이름 뒤 숫자·보이지 않는 글자 차이는 baseName으로 맞춘다)
+function tgPlayerOf(name) {
+  var nm = String(name || "").trim(); if (!nm) return null;
+  if (localData && localData[nm]) return localData[nm];
+  var bn = baseName(nm), k, d = localData || {};
+  for (k in d) { if (d[k] && baseName(d[k].name || k) === bn) return d[k]; }
+  return null;
+}
+// 팀원 한 명의 실제 계산값: 핸디는 참가자 등록 값을 실시간으로 따라가고(등록이 없으면 팀경기 칸 값),
+// 친타수는 운영자가 팀경기 탭에 직접 적은 값이 있으면 그 값, 없으면 참가자 등록의 친타수를 쓴다.
+function tgEff(x) {
+  var p = tgPlayerOf(x.n), h = p ? tgNum(p.handi) : null, s = tgNum(x.s), fromReg = false;
+  if (h === null) h = tgNum(x.h);
+  if (s === null && p) { s = tgNum(p.score); fromReg = s !== null; }
+  return { h: h, s: s, reg: !!p, sFromReg: fromReg };
+}
 function tgCalc(t) {
   var mem = (t.m || []).filter(function(x) { return String(x.n || "").trim() !== "" || tgNum(x.h) !== null; });
-  var handi = 0; mem.forEach(function(x) { handi += (tgNum(x.h) || 0); });
-  var done = mem.length > 0 && mem.every(function(x) { return tgNum(x.s) !== null; });
-  var score = 0; if (done) mem.forEach(function(x) { score += tgNum(x.s); });
-  return { count: mem.length, handi: tgR1(handi), done: done, score: done ? tgR1(score) : null, net: done ? tgR1(score - handi) : null };
+  var handi = 0, got = 0, score = 0;
+  mem.forEach(function(x) { var e = tgEff(x); handi += (e.h || 0); if (e.s !== null) { got++; score += e.s; } });
+  var done = mem.length > 0 && got === mem.length;
+  return { count: mem.length, got: got, handi: tgR1(handi), done: done, score: done ? tgR1(score) : null, net: done ? tgR1(score - handi) : null };
 }
 // 순위 계산: 개인 순위와 같은 방식 — 넷이 낮을수록 상위, 동점은 같은 순위, 미입력은 '대기'
 function tgRanked(teams) {
@@ -2426,15 +2442,18 @@ function tgRender() {
   if (admin) {
     if (!tgDraft) tgDraft = { teams: teamGameData.teams.map(tgNormalize) };
     note.style.display = "";
-    note.innerHTML = "팀원 이름·개인 핸디(소수점 가능, 예: 2.5)를 입력하고 저장하세요. 경기가 끝나면 팀원 개인 친타수를 입력하면 팀 합계가 자동 계산됩니다. 순위는 <b>팀 친타수 합 − 팀핸디(개인 핸디 합)</b>가 낮은 팀이 1등입니다.";
+    note.innerHTML = "팀원 이름을 입력하고 저장하세요. 핸디와 친타수는 <b>참가자 등록의 값을 자동으로 가져옵니다</b>(핸디는 실시간, 참가자등록에서 수정). 친타수 칸에 직접 적으면 그 값을 우선합니다. 참가자 등록에 없는 이름만 핸디를 직접 입력합니다. 순위는 <b>팀 친타수 합 − 팀핸디(개인 핸디 합)</b>가 낮은 팀이 1등입니다.";
     var names = Object.values(localData || {}).map(function(p) { return p.name; }).filter(Boolean);
     document.getElementById("tgNames").innerHTML = names.map(function(n) { return '<option value="' + tgEsc(n) + '">'; }).join("");
     body.innerHTML = tgDraft.teams.map(function(t, ti) {
       var rows = t.m.map(function(x, mi) {
+        var e = tgEff(x);
         return '<div class="tg-row">' +
           '<input type="text" list="tgNames" value="' + tgEsc(x.n) + '" placeholder="이름" autocomplete="off" oninput="tgEdit(' + ti + ',' + mi + ',\'n\',this.value)" onchange="tgNameDone(' + ti + ',' + mi + ')">' +
-          '<input type="text" inputmode="decimal" value="' + tgEsc(x.h) + '" placeholder="핸디" autocomplete="off" onfocus="this.select()" id="tgh-' + ti + '-' + mi + '" oninput="tgEdit(' + ti + ',' + mi + ',\'h\',this.value)">' +
-          '<input type="text" inputmode="decimal" value="' + tgEsc(x.s) + '" placeholder="친타수" autocomplete="off" onfocus="this.select()" oninput="tgEdit(' + ti + ',' + mi + ',\'s\',this.value)">' +
+          (e.reg
+            ? '<input type="text" value="' + tgEsc(e.h === null ? "" : e.h) + '" readonly title="참가자 등록의 핸디를 실시간으로 따라갑니다. 고치려면 참가자등록에서 수정하세요" style="background:#f3f4f6; color:var(--text-2);" id="tgh-' + ti + '-' + mi + '">'
+            : '<input type="text" inputmode="decimal" value="' + tgEsc(x.h) + '" placeholder="핸디" autocomplete="off" onfocus="this.select()" id="tgh-' + ti + '-' + mi + '" oninput="tgEdit(' + ti + ',' + mi + ',\'h\',this.value)">') +
+          '<input type="text" inputmode="decimal" value="' + tgEsc(x.s) + '" placeholder="' + (e.sFromReg ? "등록 " + e.s : "친타수") + '" autocomplete="off" onfocus="this.select()" oninput="tgEdit(' + ti + ',' + mi + ',\'s\',this.value)">' +
           '</div>';
       }).join("");
       return '<div class="tg-card">' +
@@ -2449,63 +2468,23 @@ function tgRender() {
     return;
   }
   bar.style.display = "none";
-  var me = loggedInMemberName ? baseName(loggedInMemberName) : null;
-  var teams = teamGameData.teams.map(function(t, ti) { return { t: tgNormalize(t), ti: ti }; }).filter(function(o) { return tgCalc(o.t).count > 0; });
+  var teams = teamGameData.teams.map(function(t) { return tgNormalize(t); }).filter(function(t) { return tgCalc(t).count > 0; });
   note.style.display = "";
-  var hasMine = false;
-  body.innerHTML = teams.length ? teams.map(function(o) {
-    var t = o.t, ti = o.ti, c = tgCalc(t), rows = "";
-    t.m.forEach(function(x, mi) {
+  note.textContent = "팀 구성과 팀핸디입니다. 핸디와 친타수는 참가자 등록의 값을 따라갑니다. 경기 결과는 순위 메뉴의 「팀경기」에서 공개 후 확인할 수 있습니다.";
+  body.innerHTML = teams.length ? teams.map(function(t) {
+    var c = tgCalc(t), rows = "";
+    t.m.forEach(function(x) {
       if (String(x.n).trim() === "") return;
-      var h = tgNum(x.h), sc = tgNum(x.s);
-      if (me && baseName(x.n) === me) {
-        hasMine = true;
-        var hCell = h === null ? '<input type="text" inputmode="decimal" placeholder="핸디" autocomplete="off" style="flex:1 1 0; width:0; min-width:0;" id="tgmh-' + ti + '-' + mi + '">' : '<span style="flex:1 1 0;">핸디 ' + h + '</span>';
-        var sCell = sc === null ? '<input type="text" inputmode="decimal" placeholder="친타수" autocomplete="off" style="flex:1 1 0; width:0; min-width:0;" id="tgms-' + ti + '-' + mi + '">' : '<span style="flex:1 1 0;">친타수 ' + sc + '</span>';
-        var btn = (h === null || sc === null) ? '<button class="btn btn-green btn-sm" style="width:100%; margin-top:6px;" onclick="tgMineSave(' + ti + ',' + mi + ')">저장</button>' : '<div style="color:var(--text-3); font-size:12px; margin-top:4px;">입력 완료</div>';
-        rows += '<div style="margin-top:6px; padding:8px; border:1.5px solid var(--green); border-radius:8px;"><div style="font-weight:700; margin-bottom:6px;">' + tgEsc(x.n) + ' (나)</div>' +
-          '<div style="display:flex; gap:6px; align-items:center;">' + hCell + sCell + '</div>' + btn + '</div>';
-      } else {
-        rows += '<div style="margin-top:3px; font-size:13px;">' + tgEsc(x.n) + ' (' + (h === null ? "-" : h) + ')</div>';
-      }
+      var e = tgEff(x);
+      rows += '<div style="margin-top:3px; font-size:13px;">' + tgEsc(x.n) + ' (' + (e.h === null ? "-" : e.h) + ')</div>';
     });
     return '<div class="tg-card"><div style="font-weight:800; margin-bottom:4px;">' + tgEsc(t.name) + ' <span style="font-weight:600; color:var(--text-3); font-size:12px;">팀핸디 ' + c.handi + '</span></div>' + rows + '</div>';
   }).join("") : '<div class="empty-state"><div class="big">🤝</div><p>아직 팀이 구성되지 않았습니다</p></div>';
-  note.textContent = "팀 구성과 팀핸디입니다." + (hasMine ? " 내 줄의 빈 칸(핸디·친타수)은 직접 입력할 수 있습니다. 저장하면 본인은 수정할 수 없고, 고칠 일이 있으면 운영자에게 요청하세요." : "") + " 경기 결과는 순위 메뉴의 「팀경기」에서 공개 후 확인할 수 있습니다.";
-}
-// 회원 본인 줄의 빈 핸디·친타수만 저장 (이미 값이 있으면 덮어쓰지 않음)
-function tgMineSave(ti, mi) {
-  if (!loggedInMemberName) { toast("로그인 후 입력할 수 있습니다"); return; }
-  if (!useFirebase || !currentRoom) { toast("방에 입장한 온라인 상태에서만 가능합니다"); return; }
-  var t = teamGameData.teams[ti], x = t && t.m && t.m[mi];
-  if (!x || baseName(x.n) !== baseName(loggedInMemberName)) { toast("본인 줄만 입력할 수 있습니다"); return; }
-  var out = {}, bad = false;
-  [["h", "tgmh-", "핸디"], ["s", "tgms-", "친타수"]].forEach(function(f) {
-    var el = document.getElementById(f[1] + ti + "-" + mi); if (!el) return;
-    var raw = el.value.trim(); if (raw === "") return;
-    var n = tgNum(raw); if (n === null) { bad = true; toast("⚠ " + f[2] + "는 숫자로 입력해주세요"); return; }
-    out[f[0]] = n;
-  });
-  if (bad) return;
-  var keys = Object.keys(out);
-  if (!keys.length) { toast("입력한 값이 없습니다"); return; }
-  if (!confirm("입력한 값을 저장할까요?\n" + keys.map(function(k) { return (k === "h" ? "핸디 " : "친타수 ") + out[k]; }).join(", ") + "\n저장 후에는 본인이 수정할 수 없습니다.")) return;
-  var done = 0;
-  keys.forEach(function(k) {
-    db.ref("rooms/" + currentRoom + "/teamGame/teams/" + ti + "/m/" + mi + "/" + k).transaction(function(cur) {
-      return (cur === null || cur === undefined || cur === "") ? out[k] : undefined; // 이미 값이 있으면 그대로 둔다
-    }, function(err, committed) {
-      done++;
-      if (err) toast("⚠ 저장 실패: " + (err.code || err.message || "연결 확인"));
-      else if (!committed) toast("이미 입력된 값이 있어 저장하지 않았습니다");
-      else if (done === keys.length) toast("✅ 저장되었습니다");
-    });
-  });
 }
 function tgSumUpdate(ti) {
   var el = document.getElementById("tgsum-" + ti); if (!el || !tgDraft.teams[ti]) return;
   var c = tgCalc(tgDraft.teams[ti]);
-  el.innerHTML = '팀핸디 <b>' + c.handi + '</b>' + (c.done ? ' · 팀 친타수 <b>' + c.score + '</b> · 넷 <b>' + c.net + '</b>' : ' · <span style="color:var(--text-3)">친타수 입력 전</span>');
+  el.innerHTML = '팀핸디 <b>' + c.handi + '</b>' + (c.done ? ' · 팀 친타수 <b>' + c.score + '</b> · 넷 <b>' + c.net + '</b>' : ' · <span style="color:var(--text-3)">친타수 ' + c.got + '/' + c.count + '명 입력</span>');
 }
 function tgEdit(ti, mi, f, v) {
   if (!tgDraft || !tgDraft.teams[ti]) return;
@@ -2515,9 +2494,10 @@ function tgEdit(ti, mi, f, v) {
 // 참가자 목록에서 이름을 고르면, 핸디가 비어 있을 때 그 사람의 등록 핸디를 채워준다
 function tgNameDone(ti, mi) {
   var x = tgDraft.teams[ti].m[mi], nm = String(x.n || "").trim();
-  if (!nm || String(x.h) !== "") return;
-  var p = (localData || {})[nm]; if (!p || p.handi === undefined || p.handi === "") return;
-  x.h = p.handi; var el = document.getElementById("tgh-" + ti + "-" + mi); if (el) el.value = p.handi;
+  var el = document.getElementById("tgh-" + ti + "-" + mi), p = tgPlayerOf(nm);
+  if (p && tgNum(p.handi) !== null) { // 등록된 사람이면 핸디는 참가자 등록 값을 실시간으로 따라간다
+    x.h = p.handi; if (el) { el.value = p.handi; el.readOnly = true; el.style.background = "#f3f4f6"; }
+  } else if (el) { el.readOnly = false; el.style.background = ""; }
   tgDirty = true; tgSumUpdate(ti);
 }
 // 팀경기 전용 자동편성: 팀편성과 같은 규칙(핸디 평준화·여자 분산·이름 뒤 숫자 묶음·같은 팀 금지 조합)을 쓰되
@@ -2824,11 +2804,11 @@ function tgRenderRank() {
   if (!arr.length) { li.innerHTML = '<div class="empty-state"><div class="big">🤝</div><p>아직 팀이 구성되지 않았습니다</p></div>'; return; }
   li.innerHTML = '<div class="rank-list">' + arr.map(function(x) {
     var top = x.c.done && x.rank <= 3;
-    var mem = x.team.m.filter(function(m) { return String(m.n).trim() !== ""; }).map(function(m) { return tgEsc(m.n) + (tgNum(m.s) !== null ? " " + tgNum(m.s) : ""); }).join(" · ");
+    var mem = x.team.m.filter(function(m) { return String(m.n).trim() !== ""; }).map(function(m) { var e = tgEff(m); return tgEsc(m.n) + (e.s !== null ? " " + e.s : ""); }).join(" · ");
     return '<div class="rank-item ' + (top ? 'rank-' + x.rank : '') + '">' +
       '<div class="rank-num ' + (top ? 'n' + x.rank : '') + '" style="font-size:' + (x.c.done ? '20px' : '12px') + '; width:' + (x.c.done ? '36px' : '52px') + ';">' + x.rank + '</div>' +
       '<div class="rank-info"><div class="rank-name">' + tgEsc(x.team.name) + '</div>' +
-      '<div class="rank-detail">' + (x.c.done ? ('팀 친타수 ' + x.c.score + ' · 팀핸디 ' + x.c.handi) : ('친타수 미입력 · 팀핸디 ' + x.c.handi)) + '</div>' +
+      '<div class="rank-detail">' + (x.c.done ? ('팀 친타수 ' + x.c.score + ' · 팀핸디 ' + x.c.handi) : ('친타수 ' + x.c.got + '/' + x.c.count + '명 입력 · 팀핸디 ' + x.c.handi)) + '</div>' +
       '<div class="rank-detail" style="word-break:keep-all;">' + mem + '</div></div>' +
       '<div class="rank-score"><div class="rank-net" style="color:' + (x.c.done ? 'var(--text)' : 'var(--text-3)') + '">' + (x.c.done ? x.c.net : '대기') + '</div><div class="rank-net-label">NET</div></div>' +
       '<div class="medal">' + (x.c.done ? medalIcon(x.rank) : '') + '</div></div>';
