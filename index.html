@@ -1072,6 +1072,10 @@ body.kb-open #kbMenuBtn { display: block; }
         <div id="voteMultiWrap">
           <label class="vchk"><input type="checkbox" id="voteMulti"> <span id="voteMultiText">복수 선택 가능 (여러 개 고르기)</span></label>
         </div>
+        <div>
+          <label class="vchk"><input type="checkbox" id="voteAnon"> <span>🕶 무기명 투표 (회원에게는 이름을 숨기고 득표 수만 보여줍니다)</span></label>
+          <div id="voteAnonNote" style="display:none; font-size:12px; color:var(--text-3); margin:-2px 0 6px 26px;">이미 투표한 사람이 있어 무기명을 해제할 수 없습니다. 이름을 보이려면 투표 카드의 「이름 공개」 버튼을 사용하세요.</div>
+        </div>
         <label class="vl">투표 종료 일시 <span style="font-weight:400; color:var(--text-3);">(비우면 수동 종료)</span></label>
         <div style="display:flex; gap:8px;">
           <input type="date" id="voteEndDate" style="flex:1.3; min-width:0;">
@@ -1532,7 +1536,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-25-b"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-25-d"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -4725,7 +4729,7 @@ function voteLinkFill() {
   var sel = document.getElementById("newRoomVote");
   if (!sel) return;
   var cur = sel.value;
-  var ids = Object.keys(voteData).filter(function(id) { return voteData[id] && Array.isArray(voteData[id].options); })
+  var ids = Object.keys(voteData).filter(function(id) { return voteData[id] && Array.isArray(voteData[id].options) && !voteData[id].anon; }) // 무기명 투표는 방 연결 대상이 아님
     .sort(function(a, b) { return (voteData[b].created || 0) - (voteData[a].created || 0); });
   var h = '<option value="">연결 안 함</option>' + ids.map(function(id) {
     var t = String(voteData[id].title || "").replace(/\s+/g, " ").slice(0, 30);
@@ -4805,6 +4809,12 @@ function voteSetMode(editing) {
 function voteClearForm() {
   document.getElementById("voteTitle").value = ""; voteEndSet("");
   document.getElementById("voteMulti").checked = false; voteResetRows();
+  voteAnonSet(false, false);
+}
+function voteAnonSet(checked, locked) {
+  var c = document.getElementById("voteAnon"), n = document.getElementById("voteAnonNote");
+  if (c) { c.checked = !!checked; c.disabled = !!locked; }
+  if (n) n.style.display = locked ? "" : "none";
 }
 function voteToggleForm() {
   var f = document.getElementById("voteForm");
@@ -4853,6 +4863,7 @@ function voteEdit(id) {
   document.getElementById("voteBulkNames").value = "";
   document.getElementById("voteTitle").value = p.title || "";
   document.getElementById("voteMulti").checked = !!p.multi;
+  voteAnonSet(!!p.anon, !!p.anon && Object.keys(p.ans || {}).length > 0); // 일반→무기명은 투표 중에도 가능, 무기명→일반은 투표 후 잠금
   var box = document.getElementById("voteRows"); box.innerHTML = "";
   p.options.forEach(function(o, i) { voteAddRow(o, voteCapOf(p, i), true); });
   voteEditEndStr = p.endAt ? voteLocalInput(p.endAt) : "";
@@ -4888,7 +4899,7 @@ function voteCreate() {
   var title = document.getElementById("voteTitle").value.trim();
   var type = "general";
   if (!title) { toast("제목을 입력하세요"); return; }
-  var options = [], caps = [], seen = {}, multi = document.getElementById("voteMulti").checked;
+  var options = [], caps = [], seen = {}, multi = document.getElementById("voteMulti").checked, anon = document.getElementById("voteAnon").checked;
   var rows = document.querySelectorAll("#voteRows .vrow");
   for (var ri = 0; ri < rows.length; ri++) {
     var lb = rows[ri].querySelector(".vr-label").value.trim();
@@ -4907,6 +4918,7 @@ function voteCreate() {
     var eid = voteEditId, ep = voteData[eid];
     if (!ep) { toast("수정할 투표를 찾을 수 없습니다"); return; }
     var upd = { title: title, options: options, caps: caps, cap: 0, multi: multi, endAt: endAt };
+    if (!(ep.anon && Object.keys(ep.ans || {}).length > 0)) { upd.anon = anon; if (anon && !ep.anon) upd.reveal = false; } // 무기명→일반은 투표 후 잠금
     if (document.getElementById("voteReopen").checked) { upd.closed = false; upd.closedAt = null; }
     db.ref("votes/" + eid).update(upd).then(function() {
       toast("✏ 투표를 수정했습니다");
@@ -4915,12 +4927,12 @@ function voteCreate() {
     return;
   }
   var id = db.ref("votes").push().key;
-  db.ref("votes/" + id).set({ title: title, type: type, options: options, caps: caps, multi: multi, cap: cap, endAt: endAt, closed: false, created: Date.now(), by: loggedInMemberName || "관리자" })
+  db.ref("votes/" + id).set({ title: title, type: type, options: options, caps: caps, multi: multi, anon: anon, reveal: false, cap: cap, endAt: endAt, closed: false, created: Date.now(), by: loggedInMemberName || "관리자" })
     .then(function() {
       toast("🗳 투표가 시작되었습니다");
       document.getElementById("voteTitle").value = "";
       voteEndSet("");
-      document.getElementById("voteMulti").checked = false; voteResetRows();
+      document.getElementById("voteMulti").checked = false; voteResetRows(); voteAnonSet(false, false);
       document.getElementById("voteForm").style.display = "none";
     }).catch(function() { toast("⚠ 투표 생성 실패 (Firebase 규칙에서 votes 쓰기가 막혀 있을 수 있습니다)"); });
 }
@@ -5005,6 +5017,13 @@ function votePurge() {
 function voteClose(id) {
   if (!admin || !confirm("이 투표를 지금 종료할까요?")) return;
   db.ref("votes/" + id).update({ closed: true, closedAt: Date.now() }).then(function() { toast("투표를 종료했습니다"); });
+}
+// 무기명 투표의 이름 공개 여부를 운영자가 정한다
+function voteReveal(id) {
+  var p = voteData[id]; if (!admin || !p || !p.anon) return;
+  var to = !p.reveal;
+  if (!confirm(to ? "투표자 이름을 모든 회원에게 공개할까요?\n(나중에 다시 숨길 수 있습니다)" : "투표자 이름을 다시 숨길까요?")) return;
+  db.ref("votes/" + id + "/reveal").set(to).then(function() { toast(to ? "🔓 이름을 공개했습니다" : "🔒 이름을 숨겼습니다"); }).catch(function() { toast("⚠ 변경 실패"); });
 }
 function voteDelete(id) {
   if (!admin || !confirm("이 투표를 삭제할까요? 투표 내용이 모두 사라집니다.")) return;
@@ -5108,7 +5127,9 @@ function voteSubmit(id, arg) {
   });
 }
 function voteCardHtml(id, p) {
-  var ended = voteIsEnded(p), canNames = !!(admin || loggedInMemberName), me = voteMe();
+  var ended = voteIsEnded(p), me = voteMe();
+  var anonHide = !!(p.anon && !p.reveal);                       // 무기명이고 아직 공개 전
+  var canNames = anonHide ? !!admin : !!(admin || loggedInMemberName); // 무기명 공개 전에는 운영자만 이름을 본다
   var ans = p.ans || {}, mine = voteMine(p), members = Object.keys(allMembers || {});
   var counts = p.options.map(function() { return []; });
   Object.keys(ans).forEach(function(k) {
@@ -5123,7 +5144,8 @@ function voteCardHtml(id, p) {
   var voters = isAtt ? Object.keys(seen).length : Object.keys(ans).length;
   var maxC = Math.max(1, voters);
   var h = '<div class="vcard' + (ended ? ' ended' : '') + '" id="vc-' + id + '">';
-  h += '<div class="vtitle"><span class="vbadge ' + (p.type === "attend" ? 'att">모임참석' : 'gen">투표') + '</span>' + (ended ? '<span class="vbadge end">종료</span>' : '') + vEsc(p.title) + '</div>';
+  h += '<div class="vtitle"><span class="vbadge ' + (p.type === "attend" ? 'att">모임참석' : 'gen">투표') + '</span>' + (ended ? '<span class="vbadge end">종료</span>' : '') + (p.anon ? '<span class="vbadge gen" style="background:#374151;color:#fff;">🕶 무기명</span>' : '') + vEsc(p.title) + '</div>';
+  if (p.anon) h += '<div class="vmeta" style="margin:-2px 0 8px;">' + (anonHide ? (admin ? '🕶 무기명 투표입니다. 회원에게는 이름이 가려지고, 운영자에게만 보입니다.' : '🕶 무기명 투표입니다. 득표 수만 보이고 이름은 공개되지 않습니다.') : '🔓 운영자가 투표자 이름을 공개했습니다.') + '</div>';
   p.options.forEach(function(o, ix) {
     if (hidden(o)) return;
     var c = counts[ix].length, lim = voteLimited(p, ix), isFull = lim && c >= voteCapOf(p, ix), isMine = mine.indexOf(ix) >= 0;
@@ -5142,6 +5164,7 @@ function voteCardHtml(id, p) {
   var act = [];
   if (admin && !ended) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteClose(\'' + id + '\')">지금 종료</button>');
   if (admin) act.push('<button class="btn btn-gold btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteCopyLink(\'' + id + '\')">🔗 링크 복사</button>');
+  if (admin && p.anon) act.push('<button class="btn btn-gold btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteReveal(\'' + id + '\')">' + (p.reveal ? '🔒 이름 다시 숨기기' : '🔓 이름 공개') + '</button>');
   if (admin) act.push('<button class="btn btn-gray btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteEdit(\'' + id + '\')">✏ 수정</button>');
   if (admin) act.push('<button class="btn btn-danger btn-sm" style="width:auto;padding:5px 10px;font-size:12px;line-height:1.2;border-radius:8px;" onclick="voteDelete(\'' + id + '\')">삭제</button>');
   if (act.length) h += '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' + act.join("") + '</div>';
