@@ -895,6 +895,21 @@ body.kb-open #kbMenuBtn { display: block; }
 .tg-cols { display:grid; grid-template-columns:1.5fr 1fr 1fr; gap:6px; font-size:11px; color:var(--text-3); margin-bottom:4px; }
 .tg-sum { font-size:12.5px; color:var(--text-2); margin-top:4px; line-height:1.6; }
 .tg-sum b { color:var(--text); }
+.tgr-card { padding:12px 14px; }
+.tgr-top1 { border:2px solid #e0b94a; background:linear-gradient(180deg,#fffdf3,#fff); }
+.tgr-top2 { border:2px solid #b8c4cc; }
+.tgr-top3 { border:2px solid #d9a67c; }
+.tgr-head { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.tgr-rank { flex:0 0 auto; min-width:46px; text-align:center; font-weight:800; font-size:16px; color:var(--green, #1a7a45); background:#eaf5ee; border-radius:8px; padding:4px 8px; }
+.tgr-rank.wait { color:var(--text-3); background:#f1f3f0; font-size:13px; }
+.tgr-name { flex:1 1 auto; font-weight:800; font-size:16px; min-width:0; }
+.tgr-net { text-align:right; flex:0 0 auto; line-height:1.1; }
+.tgr-net span { font-size:22px; font-weight:800; font-family:'DM Mono', monospace; }
+.tgr-net small { display:block; font-size:10px; color:var(--text-3); letter-spacing:.08em; }
+.tgr-cols, .tgr-row { display:grid; grid-template-columns:1.5fr 1fr 1fr; gap:6px; }
+.tgr-cols { font-size:11px; color:var(--text-3); margin-bottom:3px; }
+.tgr-row { font-size:14px; padding:4px 0; border-top:1px solid #eef0ec; }
+.tgr-n { font-weight:600; word-break:keep-all; }
 .tg-mem { font-size:12px; color:var(--text-3); line-height:1.5; word-break:keep-all; }
 </style>
 </head>
@@ -1517,7 +1532,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-25-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-25-b"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -2802,17 +2817,21 @@ function tgRenderRank() {
   st.innerHTML = admin ? '<div class="status-bar status-preview">👁 관리자 모드 — 항상 보입니다 (현재 ' + (teamGameData.published ? "공개 중" : "비공개") + ')</div>' : '<div class="status-bar status-live">✓ 팀경기 순위가 공개 중입니다</div>';
   var arr = tgRanked(teamGameData.teams);
   if (!arr.length) { li.innerHTML = '<div class="empty-state"><div class="big">🤝</div><p>아직 팀이 구성되지 않았습니다</p></div>'; return; }
-  li.innerHTML = '<div class="rank-list">' + arr.map(function(x) {
+  li.innerHTML = arr.map(function(x) {
     var top = x.c.done && x.rank <= 3;
-    var mem = x.team.m.filter(function(m) { return String(m.n).trim() !== ""; }).map(function(m) { var e = tgEff(m); return tgEsc(m.n) + (e.s !== null ? " " + e.s : ""); }).join(" · ");
-    return '<div class="rank-item ' + (top ? 'rank-' + x.rank : '') + '">' +
-      '<div class="rank-num ' + (top ? 'n' + x.rank : '') + '" style="font-size:' + (x.c.done ? '20px' : '12px') + '; width:' + (x.c.done ? '36px' : '52px') + ';">' + x.rank + '</div>' +
-      '<div class="rank-info"><div class="rank-name">' + tgEsc(x.team.name) + '</div>' +
-      '<div class="rank-detail">' + (x.c.done ? ('팀 친타수 ' + x.c.score + ' · 팀핸디 ' + x.c.handi) : ('친타수 ' + x.c.got + '/' + x.c.count + '명 입력 · 팀핸디 ' + x.c.handi)) + '</div>' +
-      '<div class="rank-detail" style="word-break:keep-all;">' + mem + '</div></div>' +
-      '<div class="rank-score"><div class="rank-net" style="color:' + (x.c.done ? 'var(--text)' : 'var(--text-3)') + '">' + (x.c.done ? x.c.net : '대기') + '</div><div class="rank-net-label">NET</div></div>' +
-      '<div class="medal">' + (x.c.done ? medalIcon(x.rank) : '') + '</div></div>';
-  }).join("") + '</div>';
+    var rows = x.team.m.filter(function(m) { return String(m.n).trim() !== ""; }).map(function(m) {
+      var e = tgEff(m);
+      return '<div class="tgr-row"><span class="tgr-n">' + tgEsc(m.n) + '</span><span>' + (e.h === null ? "-" : e.h) + '</span><span>' + (e.s === null ? "-" : e.s) + '</span></div>';
+    }).join("");
+    var foot = x.c.done ? ('팀핸디 <b>' + x.c.handi + '</b> · 팀 친타수 <b>' + x.c.score + '</b>') : ('팀핸디 <b>' + x.c.handi + '</b> · 친타수 ' + x.c.got + '/' + x.c.count + '명 입력');
+    return '<div class="tg-card tgr-card' + (top ? ' tgr-top' + x.rank : '') + '">' +
+      '<div class="tgr-head"><div class="tgr-rank' + (x.c.done ? '' : ' wait') + '">' + (x.c.done ? x.rank + '위' : '대기') + '</div>' +
+      '<div class="tgr-name">' + tgEsc(x.team.name) + '</div>' +
+      '<div class="tgr-net"><span style="color:' + (x.c.done ? 'var(--text)' : 'var(--text-3)') + '">' + (x.c.done ? x.c.net : '-') + '</span><small>NET</small></div>' +
+      '<div class="medal">' + (x.c.done ? medalIcon(x.rank) : '') + '</div></div>' +
+      '<div class="tgr-cols"><span>이름</span><span>핸디</span><span>친타수</span></div>' + rows +
+      '<div class="tg-sum">' + foot + '</div></div>';
+  }).join("");
 }
 
 function listenRoom() {
