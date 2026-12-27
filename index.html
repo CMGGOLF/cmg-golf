@@ -910,6 +910,32 @@ body.kb-open #kbMenuBtn { display: block; }
 .tgr-cols { font-size:11px; color:var(--text-3); margin-bottom:3px; }
 .tgr-row { font-size:14px; padding:4px 0; border-top:1px solid #eef0ec; }
 .tgr-n { font-weight:600; word-break:keep-all; }
+.vs-hero { background:linear-gradient(135deg,#14362C,#1f7a52); color:#fff; border-radius:16px; padding:14px; margin-bottom:12px; }
+.vs-lead { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+.vs-status { font-size:20px; font-weight:800; }
+.vs-diff { font-size:12.5px; opacity:.8; }
+.vs-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.vs-team { background:rgba(255,255,255,.12); border-radius:12px; padding:10px 11px; min-width:0; }
+.vs-team.lead { background:rgba(255,255,255,.24); }
+.vs-tname { font-size:13px; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.vs-score { font-size:28px; font-weight:800; line-height:1.15; margin-top:2px; }
+.vs-score small { font-size:13px; font-weight:500; opacity:.75; margin-left:2px; }
+.vs-meta { font-size:11.5px; opacity:.8; margin-top:3px; line-height:1.5; }
+.vs-warn { background:#fff7e0; border:1px solid #f0d98a; color:#7a5a00; border-radius:10px; padding:9px 11px; font-size:12.5px; line-height:1.55; margin-bottom:10px; }
+.vs-card { border:1px solid var(--border, #d6dbd2); border-radius:12px; padding:10px 12px; margin-bottom:10px; background:var(--surface, #fff); }
+.vs-head { display:flex; gap:6px; align-items:center; margin-bottom:8px; }
+.vs-head input { min-width:0; box-sizing:border-box; }
+.vs-cols, .vs-row { display:grid; grid-template-columns:1.6fr .8fr .8fr .8fr; gap:6px; align-items:center; }
+.vs-cols { font-size:11px; color:var(--text-3); margin-bottom:3px; }
+.vs-row { font-size:14px; padding:4px 0; border-top:1px solid #eef0ec; }
+.vs-row.ex { opacity:.45; }
+.vs-row .vs-n { font-weight:600; word-break:keep-all; min-width:0; }
+.vs-row .vs-n small { color:#b45309; font-weight:500; margin-left:3px; }
+.vs-erow { display:grid; grid-template-columns:1.5fr .9fr .9fr 30px; gap:6px; margin-bottom:6px; align-items:center; }
+.vs-erow input { min-width:0; box-sizing:border-box; }
+.vs-erow button { padding:6px 0; border-radius:8px; border:1px solid var(--border,#d6dbd2); background:#fff; color:#b91c1c; font-weight:700; }
+.vs-sum { font-size:12.5px; color:var(--text-2); margin-top:4px; line-height:1.6; }
+.vs-sum b { color:var(--text); }
 .tg-mem { font-size:12px; color:var(--text-3); line-height:1.5; word-break:keep-all; }
 </style>
 </head>
@@ -1018,6 +1044,7 @@ body.kb-open #kbMenuBtn { display: block; }
   <div class="subtabs">
     <button class="subtab active" id="roomSubMain" onclick="roomSubSwitch('main')">⛳ 경기안내</button>
     <button class="subtab" id="roomSubTeam" onclick="roomSubSwitch('team')">🤝 팀경기</button>
+    <button class="subtab" id="roomSubVs" onclick="roomSubSwitch('vs')">⚔ 진검승부</button>
   </div>
   <div id="roomMain">
   <div class="card" id="memberAuthCard" style="border:1.5px solid var(--gold-dim); padding:12px 16px;">
@@ -1125,6 +1152,27 @@ body.kb-open #kbMenuBtn { display: block; }
     </div>
   </div>
   </div>
+  <div id="roomVs" style="display:none">
+    <div id="vsNote" class="notice" style="margin-bottom:10px; font-size:12.5px; line-height:1.6;"></div>
+    <div id="vsBody"></div>
+    <datalist id="vsNames"></datalist>
+    <div id="vsAdminBar" style="display:none;">
+      <details id="vsPollBox" style="margin-bottom:8px; border:1px solid var(--border,#d6dbd2); border-radius:10px; padding:8px 10px;" ontoggle="if(this.open) vsPollFill()">
+        <summary style="font-weight:700; cursor:pointer;">🗳 투표에서 팀 가져오기</summary>
+        <div style="font-size:12px; color:var(--text-3); margin:6px 0;">투표의 선택지를 A·B팀으로 지정하면, 그 선택지에 투표한 사람들이 팀원으로 채워집니다.</div>
+        <select id="vsPoll" onchange="vsPollOpts()" style="margin-bottom:6px;"></select>
+        <select id="vsOptA" style="margin-bottom:6px;"></select>
+        <select id="vsOptB" style="margin-bottom:6px;"></select>
+        <button class="btn btn-gold btn-sm" style="width:100%;" onclick="vsImportPoll()">가져오기</button>
+      </details>
+      <button class="btn btn-green" style="width:100%; margin-bottom:8px;" onclick="vsSave()">💾 저장</button>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-gold btn-sm" style="flex:1;" onclick="vsPublish(true)">🚀 순위 공개</button>
+        <button class="btn btn-green-outline btn-sm" style="flex:1;" onclick="vsPublish(false)">🔒 공개 취소</button>
+      </div>
+      <div id="vsPubState" style="font-size:12px; color:var(--text-3); margin-top:6px; text-align:center;"></div>
+    </div>
+  </div>
   <div id="roomTeam" style="display:none">
     <div id="tgNote" class="notice" style="margin-bottom:10px; font-size:12.5px; line-height:1.6;"></div>
     <div id="tgBody"></div>
@@ -1194,6 +1242,7 @@ body.kb-open #kbMenuBtn { display: block; }
   <div class="subtabs">
     <button class="subtab active" id="rankSubPersonal" onclick="rankSubSwitch('personal')">🏆 개인</button>
     <button class="subtab" id="rankSubTeam" onclick="rankSubSwitch('team')">🤝 팀경기</button>
+    <button class="subtab" id="rankSubVs" onclick="rankSubSwitch('vs')">⚔ 진검승부</button>
   </div>
   <div id="rankPersonal">
   <div id="rankStatusBar"></div>
@@ -1203,6 +1252,10 @@ body.kb-open #kbMenuBtn { display: block; }
       <p>운영 중인 방이 연결되면<br>순위가 표시됩니다</p>
     </div>
   </div>
+  </div>
+  <div id="rankVsWrap" style="display:none;">
+    <div id="vsRankStatus"></div>
+    <div id="vsRankList"></div>
   </div>
   <div id="rankTeamWrap" style="display:none;">
     <div id="tgRankStatus"></div>
@@ -1536,7 +1589,7 @@ function conflictsWithTeam(p, team) {
   for (var i = 0; i < team.length; i++) if (isConflictPair(p, team[i])) return true;
   return false;
 }
-var APP_VER = "2026-12-25-d"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
+var APP_VER = "2026-12-27-a"; // 팀편성을 만든 화면 버전 기록용 (오래된 캐시 화면이 만든 팀편성을 구분)
 function teamSig(teams) { try { return (teams || []).map(function(t) { return (t || []).map(function(p) { return p && p.name; }).join(","); }).join("|"); } catch (e) { return ""; } }
 var teamGrouped = {}; // { 이름: true } = 체크됨(팀편성 시 강제로 한 팀으로 묶임). 없으면 기본값(일반 자동배정).
 var loggedInMemberName = null; // 로그인된 회원 이름(null이면 로그인 안 됨). 관리자는 이 로그인과 무관하게 항상 자유 입력 가능.
@@ -2384,16 +2437,22 @@ var tgDraft = null, tgDirty = false;                // 관리자 편집 중인 �
 function roomSubSwitch(w) {
   document.getElementById("roomMain").style.display = (w === "main") ? "" : "none";
   document.getElementById("roomTeam").style.display = (w === "team") ? "" : "none";
+  document.getElementById("roomVs").style.display = (w === "vs") ? "" : "none";
   document.getElementById("roomSubMain").classList.toggle("active", w === "main");
   document.getElementById("roomSubTeam").classList.toggle("active", w === "team");
+  document.getElementById("roomSubVs").classList.toggle("active", w === "vs");
   if (w === "team") tgRender();
+  if (w === "vs") vsRender();
 }
 function rankSubSwitch(w) {
   document.getElementById("rankPersonal").style.display = (w === "personal") ? "" : "none";
   document.getElementById("rankTeamWrap").style.display = (w === "team") ? "" : "none";
+  document.getElementById("rankVsWrap").style.display = (w === "vs") ? "" : "none";
   document.getElementById("rankSubPersonal").classList.toggle("active", w === "personal");
   document.getElementById("rankSubTeam").classList.toggle("active", w === "team");
+  document.getElementById("rankSubVs").classList.toggle("active", w === "vs");
   if (w === "team") tgRenderRank();
+  if (w === "vs") vsRenderRank();
 }
 function tgNum(v) { if (v === "" || v === null || v === undefined) return null; var n = parseFloat(String(v).replace(/,/g, ".")); return isNaN(n) ? null : n; }
 function tgR1(n) { return Math.round(n * 10) / 10; }
@@ -2838,9 +2897,258 @@ function tgRenderRank() {
   }).join("");
 }
 
+// ═══════════════════════════════════════════════
+// ⚔ 진검승부: 두 팀(A·B) 대결. 팀 점수 = 상위 75% 선수의 평균 넷(타수-핸디). 낮은 팀이 승리.
+// 팀원은 이름만 입력(또는 투표에서 가져오기). 핸디·친타수는 참가자 등록 값을 따라간다(tgEff 공용).
+// 인원이 다른 팀 보정: ①팀별 보정 타수(직접 입력) ②인원 차이 1명당 보정(인원이 적은 팀에 적용). 값이 클수록 그 팀에 유리.
+// ═══════════════════════════════════════════════
+var vsData = { published: false, teams: [], perMan: 0 }; // 서버 값
+var vsDraft = null, vsDirty = false;                       // 관리자 편집 중인 값
+var VS_MIN_ROWS = 4, VS_WARN_RATIO = 0.7;
+function vsNormTeam(t, i) {
+  var o = { name: (t && t.name) ? String(t.name) : (i === 0 ? "A팀" : "B팀"), adj: (t && t.adj !== undefined && t.adj !== null) ? t.adj : "", m: [] };
+  var src = (t && Array.isArray(t.m)) ? t.m : [];
+  src.forEach(function(x) { x = x || {}; o.m.push({ n: x.n || "", h: (x.h === undefined || x.h === null) ? "" : x.h, s: (x.s === undefined || x.s === null) ? "" : x.s }); });
+  while (o.m.length < VS_MIN_ROWS) o.m.push({ n: "", h: "", s: "" });
+  return o;
+}
+function vsNormAll(teams) { teams = Array.isArray(teams) ? teams : []; return [vsNormTeam(teams[0], 0), vsNormTeam(teams[1], 1)]; }
+function vsSyncFromServer(d) {
+  vsData = { published: !!(d && d.published), teams: (d && Array.isArray(d.teams)) ? d.teams : [], perMan: (d && d.perMan !== undefined && d.perMan !== null) ? d.perMan : 0 };
+  if (!vsDirty) vsDraft = { teams: vsNormAll(vsData.teams), perMan: vsData.perMan };
+}
+function vsFmt(n) { return String(Math.round(n * 100) / 100); }
+function vsCalcTeam(t) {
+  var rows = [];
+  (t.m || []).forEach(function(x) {
+    var nm = String(x.n || "").trim(); if (nm === "" && tgNum(x.h) === null) return;
+    var e = tgEff(x);
+    rows.push({ n: nm, h: e.h, s: e.s, reg: e.reg, net: (e.s === null ? null : e.s - (e.h || 0)), counted: false });
+  });
+  var ent = rows.filter(function(r) { return r.net !== null; }).sort(function(a, b) { return a.net - b.net; });
+  var k = ent.length ? Math.max(1, Math.round(ent.length * 0.75)) : 0; // 상위 75%(반올림)만 반영
+  var sum = 0; ent.slice(0, k).forEach(function(r) { r.counted = true; sum += r.net; });
+  return { name: String(t.name || ""), rows: rows, count: rows.length, entered: ent.length, counted: k, avg: k ? sum / k : null, adj: tgNum(t.adj) || 0 };
+}
+function vsCompute(teams, perMan) {
+  teams = vsNormAll(teams);
+  var res = teams.map(vsCalcTeam), pm = tgNum(perMan) || 0;
+  var d = Math.abs(res[0].count - res[1].count);
+  var small = res[0].count < res[1].count ? 0 : (res[1].count < res[0].count ? 1 : -1);
+  res.forEach(function(r, i) {
+    r.manBonus = (i === small) ? pm * d : 0;
+    r.final = r.avg === null ? null : r.avg - r.adj - r.manBonus;
+  });
+  var mn = Math.min(res[0].count, res[1].count), mx = Math.max(res[0].count, res[1].count);
+  var warn = (mn > 0 && mn / mx < VS_WARN_RATIO) ? ("⚠ 인원 차이가 큽니다 (" + res[0].count + " 대 " + res[1].count + "). 인원이 적은 팀의 결과가 더 크게 흔들릴 수 있습니다.") : "";
+  var st, df = "", lead = -1, a = res[0], b = res[1];
+  if (a.final === null && b.final === null) { st = "타수를 입력해 주세요"; df = "낮은 평균 넷이 승리 · 상위 75% 반영"; }
+  else if (a.final !== null && b.final === null) { st = a.name + " 기록 입력 중"; df = b.name + " 타수 입력 대기 중"; lead = 0; }
+  else if (b.final !== null && a.final === null) { st = b.name + " 기록 입력 중"; df = a.name + " 타수 입력 대기 중"; lead = 1; }
+  else {
+    var gap = Math.abs(a.final - b.final);
+    if (gap < 0.005) { st = "무승부!"; df = "평균 넷 동점"; }
+    else { lead = a.final < b.final ? 0 : 1; st = res[lead].name + " 리드"; df = vsFmt(gap) + "타 우세 · 상위 75% 평균"; }
+  }
+  return { teams: res, warn: warn, status: st, diff: df, lead: lead, smallIdx: small, gapN: d };
+}
+function vsAdjText(r) {
+  var parts = [];
+  if (r.adj) parts.push("팀 보정 " + (r.adj > 0 ? "−" : "+") + vsFmt(Math.abs(r.adj)) + "타");
+  if (r.manBonus) parts.push("인원 보정 −" + vsFmt(r.manBonus) + "타");
+  return parts.join(" · ");
+}
+function vsHeroHtml(v) {
+  var h = '<div class="vs-hero"><div class="vs-lead"><div class="vs-status">' + tgEsc(v.status) + '</div><div class="vs-diff">' + tgEsc(v.diff) + '</div></div><div class="vs-grid">';
+  v.teams.forEach(function(r, i) {
+    var at = vsAdjText(r);
+    h += '<div class="vs-team' + (v.lead === i ? ' lead' : '') + '"><div class="vs-tname">' + tgEsc(r.name) + (v.lead === i ? ' · 리드' : '') + '</div>' +
+      '<div class="vs-score">' + (r.final !== null ? r.final.toFixed(2) + '<small>타</small>' : '-') + '</div>' +
+      '<div class="vs-meta">' + r.count + '명 · 입력 ' + r.entered + '명 · 반영 ' + r.counted + '명' + (at ? '<br>' + tgEsc(at) : '') + '</div></div>';
+  });
+  return h + '</div></div>' + (v.warn ? '<div class="vs-warn">' + tgEsc(v.warn) + '</div>' : '');
+}
+function vsTeamTableHtml(r) {
+  var h = '<div class="vs-card"><div style="font-weight:800; font-size:16px; margin-bottom:6px;">' + tgEsc(r.name) + ' <span style="font-weight:600; color:var(--text-3); font-size:12px;">' + r.count + '명</span></div>' +
+    '<div class="vs-cols"><span>이름</span><span>핸디</span><span>타수</span><span>넷</span></div>';
+  r.rows.slice().sort(function(a, b) { if (a.net === null && b.net === null) return 0; if (a.net === null) return 1; if (b.net === null) return -1; return a.net - b.net; }).forEach(function(x) {
+    h += '<div class="vs-row' + ((x.net !== null && !x.counted) ? ' ex' : '') + '"><span class="vs-n">' + tgEsc(x.n || "(이름 없음)") + (x.reg ? '' : '<small>등록 안 됨</small>') + '</span>' +
+      '<span>' + (x.h === null ? "-" : x.h) + '</span><span>' + (x.s === null ? "-" : x.s) + '</span><span>' + (x.net === null ? "-" : vsFmt(x.net)) + '</span></div>';
+  });
+  return h + '<div class="vs-sum">반영 ' + r.counted + '명 / 입력 ' + r.entered + '명' + (r.avg !== null ? ' · 평균 넷 <b>' + vsFmt(r.avg) + '</b>' : '') + '</div></div>';
+}
+function vsRender() {
+  var body = document.getElementById("vsBody"), bar = document.getElementById("vsAdminBar"), note = document.getElementById("vsNote");
+  if (!body) return;
+  if (!currentRoom) { note.style.display = ""; note.textContent = "방에 입장하면 진검승부를 볼 수 있습니다."; body.innerHTML = ""; bar.style.display = "none"; return; }
+  if (!vsDraft) vsDraft = { teams: vsNormAll(vsData.teams), perMan: vsData.perMan };
+  note.style.display = "";
+  if (!admin) {
+    bar.style.display = "none";
+    note.textContent = "두 팀의 구성입니다. 핸디와 친타수는 참가자 등록의 값을 따라가며, 결과는 순위 메뉴의 「진검승부」에서 공개 후 확인할 수 있습니다.";
+    var v0 = vsCompute(vsData.teams, vsData.perMan);
+    body.innerHTML = (vsData.teams.length ? (v0.warn ? '<div class="vs-warn">' + tgEsc(v0.warn) + '</div>' : '') + v0.teams.map(function(r) {
+      return '<div class="vs-card"><div style="font-weight:800; margin-bottom:4px;">' + tgEsc(r.name) + ' <span style="font-weight:600; color:var(--text-3); font-size:12px;">' + r.count + '명</span></div>' +
+        r.rows.map(function(x) { return '<div style="margin-top:3px; font-size:13px;">' + tgEsc(x.n) + ' (' + (x.h === null ? "-" : x.h) + ')</div>'; }).join("") + '</div>';
+    }).join("") : '<div class="empty-state"><div class="big">⚔</div><p>아직 진검승부 팀이 구성되지 않았습니다</p></div>');
+    return;
+  }
+  bar.style.display = "";
+  note.innerHTML = "팀원 <b>이름</b>을 입력하거나 <b>투표에서 가져오세요.</b> 핸디와 친타수는 <b>참가자 등록의 값을 자동으로 가져옵니다</b>(핸디는 실시간). 점수는 <b>상위 75% 선수의 평균 넷</b>(낮을수록 승리)이며, 인원이 다르면 <b>인원 차이 1명당 보정</b>을 인원이 적은 팀에 줄 수 있습니다. 보정 값이 클수록 그 팀에 유리합니다.";
+  var names = Object.values(localData || {}).map(function(p) { return p.name; }).filter(Boolean);
+  document.getElementById("vsNames").innerHTML = names.map(function(n) { return '<option value="' + tgEsc(n) + '">'; }).join("");
+  var h = '<div id="vsLive"></div>';
+  h += '<div class="vs-card"><label style="font-size:13px; font-weight:700;">인원 차이 1명당 보정 타수 <span style="font-weight:400; color:var(--text-3);">(0이면 사용 안 함 · 권장 0.1 이하)</span></label>' +
+    '<input type="text" inputmode="decimal" id="vsPerMan" value="' + tgEsc(vsDraft.perMan) + '" placeholder="0" autocomplete="off" onfocus="this.select()" oninput="vsEditTop(\'perMan\',this.value)" style="margin-top:6px;"></div>';
+  h += vsDraft.teams.map(function(t, ti) {
+    var rows = t.m.map(function(x, mi) {
+      var e = tgEff(x);
+      return '<div class="vs-erow">' +
+        '<input type="text" list="vsNames" value="' + tgEsc(x.n) + '" placeholder="이름" autocomplete="off" oninput="vsEdit(' + ti + ',' + mi + ',\'n\',this.value)" onchange="vsNameDone(' + ti + ',' + mi + ')">' +
+        (e.reg ? '<input type="text" id="vsh-' + ti + '-' + mi + '" value="' + tgEsc(e.h === null ? "" : e.h) + '" readonly title="참가자 등록의 핸디를 따라갑니다" style="background:#f3f4f6; color:var(--text-2);">'
+               : '<input type="text" id="vsh-' + ti + '-' + mi + '" inputmode="decimal" value="' + tgEsc(x.h) + '" placeholder="핸디" autocomplete="off" onfocus="this.select()" oninput="vsEdit(' + ti + ',' + mi + ',\'h\',this.value)">') +
+        '<input type="text" id="vss-' + ti + '-' + mi + '" inputmode="decimal" value="' + tgEsc(x.s) + '" placeholder="' + (e.sFromReg ? "등록 " + e.s : "친타수") + '" autocomplete="off" onfocus="this.select()" oninput="vsEdit(' + ti + ',' + mi + ',\'s\',this.value)">' +
+        '<button type="button" onclick="vsDelRow(' + ti + ',' + mi + ')" title="줄 삭제">✕</button></div>' +
+        ((String(x.n).trim() && !e.reg) ? '<div style="font-size:11px; color:#b45309; margin:-3px 0 5px 2px;">⚠ 참가자 등록에 없는 이름입니다 (핸디는 직접 입력)</div>' : '');
+    }).join("");
+    return '<div class="vs-card"><div class="vs-head"><input type="text" value="' + tgEsc(t.name) + '" maxlength="20" style="flex:1 1 0; width:0; font-weight:700;" oninput="vsEditName(' + ti + ',this.value)"></div>' +
+      '<div class="tg-cols" style="grid-template-columns:1.5fr .9fr .9fr 30px;"><span>이름</span><span>핸디</span><span>친타수</span><span></span></div>' + rows +
+      '<button class="btn btn-gray btn-sm" style="width:100%; margin:2px 0 8px;" onclick="vsAddRow(' + ti + ')">＋ 줄 추가</button>' +
+      '<label style="font-size:12.5px; color:var(--text-2);">팀 보정 타수 <span style="color:var(--text-3);">(양수 = 이 팀에 유리, 기본 비움)</span></label>' +
+      '<input type="text" inputmode="decimal" value="' + tgEsc(t.adj) + '" placeholder="0" autocomplete="off" onfocus="this.select()" oninput="vsEditAdj(' + ti + ',this.value)" style="margin-top:4px;">' +
+      '<div class="vs-sum" id="vssum-' + ti + '"></div></div>';
+  }).join("");
+  body.innerHTML = h;
+  vsLiveUpdate();
+  var st = document.getElementById("vsPubState"); if (st) st.textContent = "현재 순위: " + (vsData.published ? "🟢 공개 중" : "⚪ 비공개") + (vsDirty ? " · ⚠ 저장하지 않은 변경이 있습니다" : "");
+}
+function vsLiveUpdate() {
+  if (!vsDraft) return;
+  var v = vsCompute(vsDraft.teams, vsDraft.perMan), el = document.getElementById("vsLive");
+  if (el) el.innerHTML = vsHeroHtml(v);
+  v.teams.forEach(function(r, i) {
+    var s = document.getElementById("vssum-" + i);
+    if (s) s.innerHTML = '반영 ' + r.counted + '명 / 입력 ' + r.entered + '명 / 전체 ' + r.count + '명' + (r.avg !== null ? ' · 평균 넷 <b>' + vsFmt(r.avg) + '</b>' : '');
+  });
+  var st = document.getElementById("vsPubState"); if (st) st.textContent = "현재 순위: " + (vsData.published ? "🟢 공개 중" : "⚪ 비공개") + (vsDirty ? " · ⚠ 저장하지 않은 변경이 있습니다" : "");
+}
+function vsEdit(ti, mi, f, val) { vsDraft.teams[ti].m[mi][f] = val; vsDirty = true; vsLiveUpdate(); }
+function vsEditName(ti, val) { vsDraft.teams[ti].name = val; vsDirty = true; vsLiveUpdate(); }
+function vsEditAdj(ti, val) { vsDraft.teams[ti].adj = val; vsDirty = true; vsLiveUpdate(); }
+function vsEditTop(f, val) { vsDraft[f] = val; vsDirty = true; vsLiveUpdate(); }
+function vsNameDone(ti, mi) { // 이름을 정하면 등록된 사람은 핸디 칸이 잠기고, 아니면 직접 입력 칸이 된다
+  var x = vsDraft.teams[ti].m[mi], e = tgEff(x), hEl = document.getElementById("vsh-" + ti + "-" + mi), sEl = document.getElementById("vss-" + ti + "-" + mi);
+  if (hEl) {
+    if (e.reg && e.h !== null) { x.h = e.h; hEl.value = e.h; hEl.readOnly = true; hEl.style.background = "#f3f4f6"; hEl.oninput = null; }
+    else { hEl.readOnly = false; hEl.style.background = ""; hEl.oninput = function() { vsEdit(ti, mi, "h", this.value); }; }
+  }
+  if (sEl) sEl.placeholder = e.sFromReg ? "등록 " + e.s : "친타수";
+  vsDirty = true; vsLiveUpdate(); // 입력칸을 다시 그리지 않아 다음 칸 터치가 끊기지 않게 한다
+}
+function vsAddRow(ti) {
+  vsDraft.teams[ti].m.push({ n: "", h: "", s: "" }); vsDirty = true; vsRender();
+  var card = document.querySelectorAll("#vsBody .vs-card")[ti + 1];
+  var inputs = card ? card.querySelectorAll(".vs-erow input[list]") : [];
+  if (inputs.length) { try { inputs[inputs.length - 1].focus(); } catch (e) {} }
+}
+function vsDelRow(ti, mi) { vsDraft.teams[ti].m.splice(mi, 1); vsDirty = true; vsRender(); }
+function vsSave() {
+  if (!admin) { toast("관리자만 가능합니다"); return; }
+  if (!useFirebase || !currentRoom) { toast("방에 입장한 온라인 상태에서만 가능합니다"); return; }
+  var bad = [], pm = String(vsDraft.perMan).trim() === "" ? 0 : tgNum(vsDraft.perMan);
+  if (pm === null || pm < 0) { alert("인원 차이 1명당 보정 타수는 0 이상의 숫자로 입력하세요."); return; }
+  var teams = vsDraft.teams.map(function(t, i) {
+    var o = { name: String(t.name || "").trim() || (i === 0 ? "A팀" : "B팀"), m: [] };
+    var adj = String(t.adj).trim() === "" ? null : tgNum(t.adj);
+    if (String(t.adj).trim() !== "" && adj === null) bad.push(o.name + " 팀 보정 타수");
+    o.adj = adj === null ? "" : adj;
+    t.m.forEach(function(x, mi) {
+      var nm = String(x.n || "").trim(), h = tgNum(x.h), s = tgNum(x.s);
+      if (String(x.h).trim() !== "" && h === null) bad.push(o.name + " " + (nm || (mi + 1) + "번") + " 핸디");
+      if (String(x.s).trim() !== "" && s === null) bad.push(o.name + " " + (nm || (mi + 1) + "번") + " 친타수");
+      if (nm === "" && h === null && s === null) return; // 빈 줄은 저장하지 않음
+      o.m.push({ n: nm, h: h === null ? "" : h, s: s === null ? "" : s });
+    });
+    return o;
+  });
+  if (bad.length) { alert("숫자가 아닌 값이 있습니다:\n" + bad.join("\n")); return; }
+  db.ref("rooms/" + currentRoom + "/versus").update({ teams: teams, perMan: pm }).then(function() {
+    vsDirty = false; toast("✅ 진검승부 저장됨"); vsLiveUpdate();
+  }).catch(function(e) { toast("⚠ 저장 실패: " + ((e && (e.code || e.message)) || "연결 확인")); });
+}
+function vsPublish(on) {
+  if (!admin) { toast("관리자만 가능합니다"); return; }
+  if (!useFirebase || !currentRoom) { toast("방에 입장한 온라인 상태에서만 가능합니다"); return; }
+  if (vsDirty && !confirm("저장하지 않은 변경이 있습니다. 저장된 내용 기준으로 " + (on ? "공개" : "공개 취소") + "할까요?")) return;
+  db.ref("rooms/" + currentRoom + "/versus/published").set(!!on).then(function() {
+    toast(on ? "🚀 진검승부 순위를 공개했습니다" : "🔒 공개를 취소했습니다");
+  }).catch(function() { toast("⚠ 처리 실패"); });
+}
+function vsPollFill() {
+  var sel = document.getElementById("vsPoll"); if (!sel) return;
+  var cur = sel.value;
+  var ids = Object.keys(voteData || {}).filter(function(id) { return voteData[id] && Array.isArray(voteData[id].options); })
+    .sort(function(a, b) { return (voteData[b].created || 0) - (voteData[a].created || 0); });
+  sel.innerHTML = ids.length ? ids.map(function(id) {
+    var t = String(voteData[id].title || "").replace(/\s+/g, " ").slice(0, 30);
+    return '<option value="' + id + '">' + tgEsc(t) + (voteIsEnded(voteData[id]) ? " (종료)" : "") + (voteData[id].anon ? " 🕶" : "") + '</option>';
+  }).join("") : '<option value="">투표가 없습니다</option>';
+  if (cur && voteData[cur]) sel.value = cur;
+  vsPollOpts();
+}
+function vsPollOpts() {
+  var id = document.getElementById("vsPoll").value, p = voteData[id], a = document.getElementById("vsOptA"), b = document.getElementById("vsOptB");
+  if (!p || !Array.isArray(p.options)) { a.innerHTML = ""; b.innerHTML = ""; return; }
+  var ca = a.value, cb = b.value;
+  var opts = p.options.map(function(o, i) { return { i: i, t: String(o).replace(/\s+/g, " ").slice(0, 24) }; });
+  a.innerHTML = opts.map(function(o) { return '<option value="' + o.i + '">A팀 = ' + tgEsc(o.t) + '</option>'; }).join("");
+  b.innerHTML = opts.map(function(o) { return '<option value="' + o.i + '">B팀 = ' + tgEsc(o.t) + '</option>'; }).join("");
+  if (p.options.length > 1) b.value = "1";
+  if (ca !== "" && a.querySelector('option[value="' + ca + '"]')) a.value = ca;
+  if (cb !== "" && b.querySelector('option[value="' + cb + '"]')) b.value = cb;
+}
+function vsImportPoll() {
+  if (!admin) { toast("관리자만 가능합니다"); return; }
+  var id = document.getElementById("vsPoll").value, p = voteData[id];
+  if (!p || !Array.isArray(p.options)) { toast("투표를 선택하세요"); return; }
+  var ia = parseInt(document.getElementById("vsOptA").value, 10), ib = parseInt(document.getElementById("vsOptB").value, 10);
+  if (isNaN(ia) || isNaN(ib) || ia === ib) { toast("A팀과 B팀은 서로 다른 선택지로 지정하세요"); return; }
+  var ans = p.ans || {}, A = [], B = [], both = 0;
+  Object.keys(ans).forEach(function(nm) {
+    var a = ans[nm]; if (!a || !Array.isArray(a.o)) return;
+    var inA = a.o.indexOf(ia) >= 0, inB = a.o.indexOf(ib) >= 0;
+    if (inA && inB) { both++; A.push({ n: nm, t: a.t || 0 }); } else if (inA) A.push({ n: nm, t: a.t || 0 }); else if (inB) B.push({ n: nm, t: a.t || 0 });
+  });
+  if (!A.length && !B.length) { toast("해당 선택지에 투표한 사람이 없습니다"); return; }
+  var hasData = vsDraft.teams.some(function(t) { return t.m.some(function(x) { return String(x.n || "").trim() || String(x.s).trim() !== ""; }); });
+  if (hasData && !confirm("진검승부에 이미 입력된 팀원이 있습니다.\n투표 결과로 덮어쓰면 기존 입력은 사라집니다. (저장 전까지는 되돌릴 수 있습니다)\n계속할까요?")) return;
+  var mk = function(arr, opt, fallback) {
+    arr.sort(function(x, y) { return x.t - y.t; });
+    var t = vsNormTeam({ name: String(p.options[opt]).replace(/\s+/g, " ").slice(0, 20) || fallback, m: arr.map(function(x) { return { n: x.n, h: "", s: "" }; }) }, 0);
+    return t;
+  };
+  vsDraft = { teams: [mk(A, ia, "A팀"), mk(B, ib, "B팀")], perMan: vsDraft.perMan };
+  vsDirty = true; vsRender();
+  var unreg = A.concat(B).filter(function(x) { return !tgPlayerOf(x.n); }).length;
+  toast("🗳 A팀 " + A.length + "명 · B팀 " + B.length + "명을 가져왔습니다" + (unreg ? " (참가자 등록 안 됨 " + unreg + "명)" : "") + (both ? " (두 선택지에 모두 투표한 " + both + "명은 A팀에 넣음)" : "") + ". 확인 후 💾 저장을 눌러주세요");
+}
+function vsRenderRank() {
+  var st = document.getElementById("vsRankStatus"), li = document.getElementById("vsRankList");
+  if (!st || !li) return;
+  if (!currentRoom) { st.innerHTML = ""; li.innerHTML = '<div class="empty-state"><div class="big">⛳</div><p>방에 입장하면<br>진검승부 결과가 표시됩니다</p></div>'; return; }
+  if (!admin && !vsData.published) {
+    st.innerHTML = '<div class="status-bar status-pending">⏳ 아직 공개된 진검승부 결과가 없습니다</div>';
+    li.innerHTML = '<div class="empty-state"><div class="big">🔒</div><p>운영진이 공개하면<br>결과가 표시됩니다.</p></div>'; return;
+  }
+  st.innerHTML = admin ? '<div class="status-bar status-preview">👁 관리자 모드 — 항상 보입니다 (현재 ' + (vsData.published ? "공개 중" : "비공개") + ')</div>' : '<div class="status-bar status-live">✓ 진검승부 결과가 공개되었습니다</div>';
+  if (!vsData.teams.length) { li.innerHTML = '<div class="empty-state"><div class="big">⚔</div><p>아직 진검승부 팀이 구성되지 않았습니다</p></div>'; return; }
+  var v = vsCompute(vsData.teams, vsData.perMan);
+  li.innerHTML = vsHeroHtml(v) + v.teams.map(vsTeamTableHtml).join("");
+}
 function listenRoom() {
   if (!useFirebase) return;
   tgDirty = false; tgDraft = null; teamGameData = { published: false, teams: [] };
+  vsDirty = false; vsDraft = null; vsData = { published: false, teams: [], perMan: 0 };
   db.ref("rooms/" + currentRoom).on("value", function(snap) {
     var room = snap.val();
     if (!room) return;
@@ -2855,6 +3163,9 @@ function listenRoom() {
     localData = room.players || {};
     tgSyncFromServer(room.teamGame);
     tgRenderRank();
+    vsSyncFromServer(room.versus);
+    vsRenderRank();
+    if (document.getElementById("roomVs").style.display !== "none" && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#vsBody"))) vsRender();
     if (document.getElementById("roomTeam").style.display !== "none" && !(document.activeElement && document.activeElement.closest && document.activeElement.closest("#tgBody"))) tgRender();
     updateAutoPublishButton();
     renderRank();
